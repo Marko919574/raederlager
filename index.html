@@ -323,13 +323,16 @@ async function initCloud() {
       stopAdminSubs(); profile = null; isAdmin = false; usersList = []; items = new Map(); syncState = ''; mode = 'init'; drawWho();
       if (!u) { update(); const n = loginNote; loginNote = ''; showLogin(n); return; }
       update();
-      unsubProf = fb.onSnapshot(fb.doc(fb.db, 'users', u.uid), snap => {
+      unsubProf = fb.onSnapshot(fb.doc(fb.db, 'users', u.uid), {includeMetadataChanges: true}, snap => {
         if (!snap.exists()) {
           if (snap.metadata.fromCache) return;
           deny('Dein Konto hat noch keinen Zugang. Bitte melde dich beim Admin.'); return;
         }
         const p = snap.data();
-        if (p.disabled === true) { deny('Dein Zugang ist gesperrt. Bitte melde dich beim Admin.'); return; }
+        if (p.disabled === true) {
+          if (snap.metadata.fromCache) return;   /* alte Kopie auf dem Gerät: erst die Serverversion abwarten */
+          deny('Dein Zugang ist gesperrt. Bitte melde dich beim Admin.'); return;
+        }
         applyProfile(p);
       }, () => {});
     });
