@@ -91,7 +91,8 @@ h1 .tag[hidden]{display:none}
 #who{margin:0; font-size:14px; color:var(--muted)} .whoRow{display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap}
 #qrOv{position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:50; display:flex; align-items:flex-start; justify-content:center; overflow:auto; padding:16px} #qrOv[hidden]{display:none}
 .qrBox{background:var(--card,#fff); color:var(--ink,#111); border-radius:12px; padding:16px; max-width:420px; width:100%} .qrBox img{width:100%; height:auto; display:block; border-radius:8px; background:#fff}
-@media print{body.qrp > *:not(#qrOv){display:none !important} body.qrp #qrOv{position:static; background:none; padding:0; display:block} body.qrp .qrBox{box-shadow:none; max-width:none; padding:0} .noprint,.qrBox p{display:none !important}}
+@page{size:A4; margin:0}
+@media print{html,body.qrp{height:auto !important; min-height:0 !important; margin:0 !important; padding:0 !important; background:#fff !important} body.qrp > *:not(#qrOv){display:none !important} body.qrp #qrOv{position:static !important; display:block !important; background:none !important; padding:0 !important; overflow:visible !important} body.qrp .qrBox{box-shadow:none; background:#fff; width:140mm; max-width:none; margin:15mm auto 0; padding:0; break-inside:avoid} body.qrp .qrBox img{width:140mm; height:auto} .noprint,.qrBox p{display:none !important}}
 .iconbtn{min-height:40px; width:40px; padding:0; background:transparent; color:var(--accent); border:2px solid var(--accent)} .iconbtn.danger{color:var(--warn); border-color:var(--warn)} .iconbtn svg{width:20px; height:20px} #who select{width:auto; min-height:40px; padding:4px 8px; margin:0 4px; font-size:15px}
 /* Admin-Unterreiter */
 .seg{display:flex; gap:6px; margin-bottom:14px} .seg button{flex:1; min-width:0; min-height:44px; padding:0 6px; background:transparent; color:var(--accent)} .seg button[aria-current=true]{background:var(--accent); color:var(--accent-ink)}
