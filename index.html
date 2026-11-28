@@ -89,6 +89,8 @@ details:not([open]) .pen-regal{display:none}
 h1 .tag{font-size:18px; vertical-align:middle; margin-left:10px; padding:1px 8px}
 h1 .tag[hidden]{display:none}
 #who{margin:0; font-size:14px; color:var(--muted)} #who select{width:auto; min-height:40px; padding:4px 8px; margin:0 4px; font-size:15px}
+/* Admin-Unterreiter */
+.seg{display:flex; gap:6px; margin-bottom:14px} .seg button{flex:1; min-width:0; min-height:44px; padding:0 6px; background:transparent; color:var(--accent)} .seg button[aria-current=true]{background:var(--accent); color:var(--accent-ink)}
 #nMsg{margin:12px 0 0; font-weight:600; min-height:22px; overflow-wrap:anywhere} #nMsg.ok{color:var(--ok)} #nMsg.warn{color:var(--warn)}
 /* Kamera */
 #scan{position:fixed; inset:0; z-index:50; background:#000; display:flex; flex-direction:column}
@@ -256,6 +258,7 @@ function startCloud() {
     drawHeader();
   });
   update();
+  purge();
 }
 function deny(text) {
   loginNote = text; profile = null;
@@ -311,12 +314,13 @@ async function initCloud() {
     fb = {db, auth: U.getAuth(app), signIn: U.signInWithEmailAndPassword, signOut: U.signOut,
       initializeApp: A.initializeApp, deleteApp: A.deleteApp, getAuth: U.getAuth, createUser: U.createUserWithEmailAndPassword,
       EmailAuthProvider: U.EmailAuthProvider, reauth: U.reauthenticateWithCredential, updatePassword: U.updatePassword,
-      doc: F.doc, collection: F.collection, setDoc: F.setDoc, deleteDoc: F.deleteDoc, writeBatch: F.writeBatch, onSnapshot: F.onSnapshot};
+      doc: F.doc, collection: F.collection, setDoc: F.setDoc, deleteDoc: F.deleteDoc, writeBatch: F.writeBatch, onSnapshot: F.onSnapshot,
+      addDoc: F.addDoc, getDocs: F.getDocs, query: F.query, where: F.where, orderBy: F.orderBy, limit: F.limit};
     U.onAuthStateChanged(fb.auth, u => {
       if (unsub) { unsub(); unsub = null; }
       if (unsubProf) { unsubProf(); unsubProf = null; }
       if (unsubUsers) { unsubUsers(); unsubUsers = null; }
-      profile = null; isAdmin = false; usersList = []; items = new Map(); syncState = ''; mode = 'init'; drawWho();
+      stopAdminSubs(); profile = null; isAdmin = false; usersList = []; items = new Map(); syncState = ''; mode = 'init'; drawWho();
       if (!u) { update(); const n = loginNote; loginNote = ''; showLogin(n); return; }
       update();
       unsubProf = fb.onSnapshot(fb.doc(fb.db, 'users', u.uid), snap => {
@@ -594,7 +598,7 @@ function addItem(v) {
   if (regals().has(key(v))) { text = `„${v}“ ist ein Regal. Tippe auf „Regal wechseln“.`; cls = 'warn'; }
   else {
     const old = items.get(idOf(v)), same = old && key(old.regal) === key(activeRegal);
-    if (!same) put({radsatz: v, regal: activeRegal, ts: old && old.ts ? old.ts : Date.now()});
+    if (!same) { put({radsatz: v, regal: activeRegal, ts: old && old.ts ? old.ts : Date.now()}); logEv(old ? {act: 'um', radsatz: v, von: old.regal, nach: activeRegal} : {act: 'ein', radsatz: v, nach: activeRegal}); }
     if (same) { text = `${v} war schon in Regal ${activeRegal}.`; cls = 'same'; }
     else if (old) { text = `${v} verschoben: von ${old.regal} nach ${activeRegal}.`; cls = 'moved'; }
     else text = `${v} liegt jetzt in Regal ${activeRegal}.`;
@@ -653,6 +657,7 @@ function doMove(v) {
   if (items.has(idOf(v))) { msg(`„${v}“ ist ein Radsatz. Scanne den Barcode des Regals.`, 'warn'); return; }
   if (key(v) === key(it.regal)) { msg(`${it.radsatz} liegt schon in Regal ${it.regal}.`, 'warn'); return; }
   put({radsatz: it.radsatz, regal: v, ts: it.ts || Date.now()});
+  logEv({act: 'um', radsatz: it.radsatz, von: it.regal, nach: v});
   moved.unshift({radsatz: it.radsatz, from: it.regal, to: v}); moved = moved.slice(0, 8);
   msg(`${it.radsatz} ist umgelagert: von ${it.regal} nach ${v}.`, 'ok');
   moveId = ''; drawMove(); drawHeader(); const i = $('#min'); if (i) i.focus();
@@ -713,6 +718,7 @@ function saveEdit() {
     }
     put({radsatz: nv, regal: old.regal, ts: old.ts});
     if (nid !== editing.id) del(editing.id);
+    if (old.radsatz !== nv) logEv({act: 'name', von: old.radsatz, nach: nv});
     msg(`${old.radsatz} heißt jetzt ${nv}.`, 'ok');
   } else {
     const k = editing.id, nk = key(nv), oldName = regalName(k);
@@ -723,7 +729,9 @@ function saveEdit() {
       drawList(); return;
     }
     const target = exists ? regalName(nk) : nv;
-    putMany([...items.values()].filter(it => key(it.regal) === k).map(it => ({...it, regal: target})));
+    const moving = [...items.values()].filter(it => key(it.regal) === k);
+    putMany(moving.map(it => ({...it, regal: target})));
+    logEv({act: 'regal', von: oldName, nach: target, n: moving.length});
     if (openGroups.delete(k)) openGroups.add(key(target));
     msg(`Regal ${oldName} heißt jetzt ${target}.`, 'ok');
   }
@@ -791,13 +799,123 @@ function importText(t) {
     rows.push({radsatz: p[1], regal: p[0], ts: old && old.ts ? old.ts : Date.now()}); n++;
   }
   putMany(rows); update();
+  if (n) logEv({act: 'import', n});
   msg(`${n} Radsätze importiert${bad ? `, ${bad} Zeilen übersprungen` : ''}.`, bad ? 'warn' : 'ok');
+}
+
+/* ---------- Verlauf und Papierkorb (nur Admin liest) ---------- */
+let adminView = 'users', trashList = [], logList = [], unsubTrash = null, unsubLog = null, logFilter = '', confirmTrash = '';
+const purged = new Set();
+function logEv(o) {
+  if (mode !== 'cloud' || !profile || !fb.auth.currentUser) return;
+  fb.addDoc(fb.collection(fb.db, 'abteilungen', curAbt, 'verlauf'), {ts: Date.now(), uid: fb.auth.currentUser.uid, user: profile.name || '', ...o}).catch(() => {});
+}
+function trashItem(it) {
+  if (mode !== 'cloud' || !it || !profile || !fb.auth.currentUser) return;
+  fb.setDoc(fb.doc(fb.db, 'abteilungen', curAbt, 'papierkorb', idOf(it.radsatz) + '~' + Date.now()),
+    {radsatz: it.radsatz, regal: it.regal, ts: it.ts || 0, deletedAt: Date.now(), by: profile.name || '', uid: fb.auth.currentUser.uid}).catch(() => {});
+  logEv({act: 'raus', radsatz: it.radsatz, von: it.regal});
+}
+/* Alte Einträge aufräumen: Papierkorb nach 7 Tagen, Verlauf nach 90 Tagen (läuft beim Admin) */
+async function purge() {
+  if (!isAdmin || mode !== 'cloud' || purged.has(curAbt)) return;
+  const a = curAbt; purged.add(a);
+  for (const [col, field, days] of [['papierkorb', 'deletedAt', 7], ['verlauf', 'ts', 90]]) {
+    try {
+      const snap = await fb.getDocs(fb.query(fb.collection(fb.db, 'abteilungen', a, col), fb.where(field, '<', Date.now() - days * 864e5), fb.limit(400)));
+      if (!snap.docs.length) continue;
+      const bt = fb.writeBatch(fb.db); snap.docs.forEach(d => bt.delete(d.ref)); await bt.commit();
+    } catch (e) {}
+  }
+}
+function stopAdminSubs() {
+  if (unsubTrash) { unsubTrash(); unsubTrash = null; }
+  if (unsubLog) { unsubLog(); unsubLog = null; }
+  trashList = []; logList = [];
+}
+function startAdminSubs() {
+  stopAdminSubs();
+  if (!isAdmin || mode !== 'cloud' || tab !== 'admin') return;
+  if (adminView === 'trash') {
+    unsubTrash = fb.onSnapshot(fb.query(fb.collection(fb.db, 'abteilungen', curAbt, 'papierkorb'), fb.orderBy('deletedAt', 'desc'), fb.limit(200)),
+      s => { trashList = s.docs.map(d => ({id: d.id, ...d.data()})); drawTrash(); }, () => {});
+  } else if (adminView === 'log') {
+    unsubLog = fb.onSnapshot(fb.query(fb.collection(fb.db, 'abteilungen', curAbt, 'verlauf'), fb.orderBy('ts', 'desc'), fb.limit(300)),
+      s => { logList = s.docs.map(d => d.data()); drawLog(); }, () => {});
+  }
+}
+function buildAdmin() {
+  $('#main').innerHTML = `<div class="seg" id="adminNav">${[['users', 'Benutzer'], ['trash', 'Papierkorb'], ['log', 'Verlauf']].map(v =>
+    `<button type="button" data-act="adminView" data-v="${v[0]}" aria-current="${adminView === v[0]}">${v[1]}</button>`).join('')}</div><div id="adminBody"></div>`;
+  renderAdmin();
+}
+function renderAdmin() {
+  startAdminSubs();
+  document.querySelectorAll('#adminNav button').forEach(b => b.setAttribute('aria-current', String(b.dataset.v === adminView)));
+  const b = $('#adminBody'); if (!b) return;
+  if (adminView === 'users') { b.innerHTML = usersHtml(); drawUsers(); }
+  else if (adminView === 'trash') {
+    b.innerHTML = `<p class="muted" style="margin:0 0 12px">Abteilung ${esc(abtName(curAbt))}. Entnommene Radsätze bleiben hier 7 Tage und können zurückgeholt werden.</p><ul class="plain" id="trashList" style="margin-top:0"></ul>`;
+    drawTrash();
+  } else {
+    b.innerHTML = `<p class="muted" style="margin:0 0 12px">Abteilung ${esc(abtName(curAbt))}. Die letzten 300 Aktionen, ältere als 90 Tage werden gelöscht.</p>
+      <label for="logF">Filter nach Person, Radsatz oder Regal</label>
+      <div class="field" style="margin-bottom:12px"><input type="text" id="logF" autocomplete="off" spellcheck="false" placeholder="z. B. Anna oder RAD17" value="${esc(logFilter)}"></div>
+      <p id="logInfo" class="muted" style="margin:0 0 8px"></p><ul class="plain" id="logList" style="margin-top:0"></ul>`;
+    drawLog();
+  }
+}
+function drawTrash() {
+  const ul = $('#trashList'); if (!ul) return;
+  if (!trashList.length) { ul.innerHTML = '<li><div class="muted">Der Papierkorb ist leer.</div></li>'; return; }
+  ul.innerHTML = trashList.map(t => {
+    const left = Math.max(0, 7 - Math.floor((Date.now() - (t.deletedAt || 0)) / 864e5)), sure = confirmTrash === t.id;
+    return `<li style="flex-wrap:wrap"><div style="flex:1; min-width:170px"><div class="code">${esc(t.radsatz)}</div>
+      <div class="muted">Regal <b>${esc(t.regal)}</b> · entnommen von ${esc(t.by || '?')}<br>${fmtDT(t.deletedAt)} · ${left <= 1 ? 'läuft bald ab' : `noch ${left} Tage`}</div></div>
+      <div class="side" style="flex-wrap:wrap"><button type="button" class="small" data-act="restoreTrash" data-id="${esc(t.id)}">Wiederherstellen</button>
+      <button type="button" class="danger small ${sure ? 'sure' : ''}" data-act="killTrash" data-id="${esc(t.id)}">${sure ? 'Sicher?' : 'Löschen'}</button></div></li>`;
+  }).join('');
+}
+function restoreTrash(id) {
+  const t = trashList.find(x => x.id === id); if (!t) return;
+  const nid = idOf(t.radsatz);
+  if (items.has(nid)) { msg(`„${t.radsatz}“ gibt es schon im Lager (Regal ${items.get(nid).regal}). Entnimm ihn zuerst oder lösche den Papierkorb-Eintrag.`, 'warn'); return; }
+  put({radsatz: t.radsatz, regal: t.regal, ts: t.ts || Date.now()});
+  fb.deleteDoc(fb.doc(fb.db, 'abteilungen', curAbt, 'papierkorb', id)).catch(cloudErr);
+  logEv({act: 'zurueck', radsatz: t.radsatz, nach: t.regal});
+  msg(`${t.radsatz} ist wieder in Regal ${t.regal}.`, 'ok'); drawHeader();
+}
+function killTrash(id) {
+  if (confirmTrash === id) { confirmTrash = ''; fb.deleteDoc(fb.doc(fb.db, 'abteilungen', curAbt, 'papierkorb', id)).catch(cloudErr); }
+  else { confirmTrash = id; drawTrash(); setTimeout(() => { if (confirmTrash === id) { confirmTrash = ''; drawTrash(); } }, 4000); }
+}
+const LOG_KIND = {ein: 'var(--ok)', um: 'var(--accent)', raus: 'var(--warn)', zurueck: 'var(--amber)'};
+function logLine(e) {
+  switch (e.act) {
+    case 'ein': return `Eingelagert: ${e.radsatz} → Regal ${e.nach}`;
+    case 'um': return `Umgelagert: ${e.radsatz}, ${e.von} → ${e.nach}`;
+    case 'raus': return `Entnommen: ${e.radsatz} (Regal ${e.von})`;
+    case 'name': return `Radsatz umbenannt: ${e.von} → ${e.nach}`;
+    case 'regal': return `Regal umbenannt: ${e.von} → ${e.nach} (${e.n} Radsätze)`;
+    case 'import': return `Import: ${e.n} Radsätze`;
+    case 'zurueck': return `Aus dem Papierkorb zurück: ${e.radsatz} → Regal ${e.nach}`;
+    default: return String(e.act || '');
+  }
+}
+function drawLog() {
+  const ul = $('#logList'); if (!ul) return;
+  const f = logFilter.trim().toLowerCase();
+  const rows = logList.filter(e => !f || (logLine(e) + ' ' + (e.user || '')).toLowerCase().includes(f));
+  const info = $('#logInfo'); if (info) info.textContent = f ? `${rows.length} von ${logList.length} Einträgen` : `${logList.length} Einträge`;
+  if (!rows.length) { ul.innerHTML = `<li><div class="muted">${logList.length ? 'Dazu gibt es keinen Eintrag.' : 'Noch keine Aktionen.'}</div></li>`; return; }
+  ul.innerHTML = rows.map(e => `<li><div><div class="code" style="color:${LOG_KIND[e.act] || 'var(--ink)'}">${esc(logLine(e))}</div>
+    <div class="muted">${esc(e.user || '?')} · ${fmtDT(e.ts)}</div></div></li>`).join('');
 }
 
 /* ---------- Tab: Admin (Benutzer) ---------- */
 let showPw = new Set(), pwEdit = null;
-function buildAdmin() {
-  $('#main').innerHTML = `
+function usersHtml() {
+  return `
     <section class="card">
       <div class="lab">Neuen Benutzer anlegen</div>
       <label for="nn">Name</label>
@@ -813,7 +931,6 @@ function buildAdmin() {
     <div class="lab">Benutzer</div>
     <ul class="plain" id="userList"></ul>
     <p class="muted">Sperren oder Löschen wirkt sofort, auch auf Geräten, an denen der Benutzer gerade angemeldet ist. Ein gelöschter Name bleibt in Firebase unter „Authentication“ als leeres Konto stehen. Willst du denselben Namen später mit einem anderen Passwort neu vergeben, lösche das Konto dort einmal.</p>`;
-  drawUsers();
 }
 function drawUsers() {
   const ul = $('#userList'); if (!ul) return;
@@ -904,6 +1021,7 @@ function removeUser(uid) {
 
 /* ---------- Steuerung ---------- */
 function setTab(t) {
+  if (tab === 'admin' && t !== 'admin') stopAdminSubs();
   Scanner.close(); tab = t; confirmId = ''; editing = null; msg('');
   if (t === 'admin' && !isAdmin) { tab = t = 'search'; }
   if (t === 'search') buildSearch(); else if (t === 'in') buildIn(); else if (t === 'move') buildMove(); else if (t === 'admin') buildAdmin(); else buildList();
@@ -928,6 +1046,9 @@ document.addEventListener('click', e => {
   else if (act === 'reload') location.reload();
   else if (act === 'uploadLocal') uploadLocal();
   else if (act === 'logout') { if (fb) fb.signOut(fb.auth); }
+  else if (act === 'adminView') { adminView = el.dataset.v; confirmTrash = ''; renderAdmin(); }
+  else if (act === 'restoreTrash') restoreTrash(el.dataset.id);
+  else if (act === 'killTrash') killTrash(el.dataset.id);
   else if (act === 'togglePw') { const id = el.dataset.uid; if (showPw.has(id)) showPw.delete(id); else showPw.add(id); drawUsers(); }
   else if (act === 'editPw') { pwEdit = {uid: el.dataset.uid, value: '', msg: ''}; drawUsers(); const i = $('#pwEd'); if (i) i.focus(); }
   else if (act === 'cancelPw') { pwEdit = null; drawUsers(); }
@@ -960,7 +1081,7 @@ document.addEventListener('click', e => {
   else if (act === 'del') {
     const id = el.dataset.id;
     if (confirmId === id) {
-      confirmId = ''; const gone = items.get(id); del(id);
+      confirmId = ''; const gone = items.get(id); trashItem(gone); del(id);
       msg(`${gone ? gone.radsatz : 'Radsatz'} entnommen.`, 'ok'); drawHeader();
       if (tab === 'search') { const q = $('#q'); if (q) { q.value = ''; drawSearch(); q.focus(); } } else drawList();
     }
@@ -979,6 +1100,7 @@ document.addEventListener('toggle', e => {
 document.addEventListener('input', e => {
   if (editing && e.target.id === 'ed') { editing.value = e.target.value; editing.merge = false; }
   if (pwEdit && e.target.id === 'pwEd') pwEdit.value = e.target.value;
+  if (e.target.id === 'logF') { logFilter = e.target.value; drawLog(); }
   if (e.target.id === 'nn') { const l = loginOf(e.target.value); $('#nLogin').textContent = 'Anmeldename: ' + (l && !e.target.value.includes('@') ? loginShort(l) : '–'); }
 });
 document.addEventListener('change', e => {
