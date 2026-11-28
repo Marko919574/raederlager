@@ -353,9 +353,32 @@ function drawCloudBox() {
       <p class="muted" style="margin:0">Angemeldet als <b>${esc(profile.name || '')}</b>${isAdmin ? ' (Admin)' : ''} · Abteilung ${esc(abtName(curAbt))}</p>
       ${loc.length ? `<p style="margin:12px 0 0">Auf diesem Gerät liegen <b>${loc.length}</b> Radsätze, die noch nicht in der Cloud sind. Was es dort schon gibt, bleibt unverändert.</p>
       <div class="actions"><button type="button" data-act="uploadLocal">In die Cloud übertragen</button></div>` : ''}
+      ${isAdmin ? `<details style="margin-top:12px"><summary>Mein Passwort ändern</summary><div class="inner">
+        <label for="pwOld">Altes Passwort</label>
+        <input type="password" id="pwOld" autocomplete="current-password" style="margin-bottom:12px">
+        <label for="pwNew">Neues Passwort (mind. 6 Zeichen)</label>
+        <input type="password" id="pwNew" autocomplete="new-password">
+        <div class="actions"><button type="button" class="small" data-act="changePw">Passwort ändern</button></div>
+      </div></details>` : ''}
       <div class="actions"><button type="button" class="ghost small" data-act="logout">Abmelden</button></div></div>`;
   }
   if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; }
+}
+
+/* Nur der Admin ändert sein eigenes Passwort. Mitarbeiter-Passwörter ändert der Admin im Reiter Admin. */
+async function changePw() {
+  const o = $('#pwOld').value, n = $('#pwNew').value, u = fb && fb.auth.currentUser;
+  if (!u || !isAdmin) return;
+  if (!o || !n) { msg('Bitte altes und neues Passwort eingeben.', 'warn'); return; }
+  if (n.length < 6) { msg('Das neue Passwort braucht mindestens 6 Zeichen.', 'warn'); return; }
+  try {
+    await fb.reauth(u, fb.EmailAuthProvider.credential(u.email, o));
+    await fb.updatePassword(u, n);
+    $('#pwOld').value = ''; $('#pwNew').value = ''; msg('Dein Passwort ist geändert.', 'ok');
+  } catch (e) {
+    const c = e && e.code ? String(e.code) : '';
+    msg(/invalid-credential|wrong-password/.test(c) ? 'Das alte Passwort stimmt nicht.' : c.includes('network') ? 'Keine Verbindung zum Internet.' : c.includes('weak') ? 'Das neue Passwort ist zu schwach.' : 'Das Passwort ließ sich nicht ändern.', 'warn');
+  }
 }
 
 /* ---------- Anzeige-Helfer ---------- */
@@ -1065,6 +1088,7 @@ document.addEventListener('click', e => {
   else if (act === 'reload') location.reload();
   else if (act === 'uploadLocal') uploadLocal();
   else if (act === 'logout') { if (fb) fb.signOut(fb.auth); }
+  else if (act === 'changePw') changePw();
   else if (act === 'adminView') { adminView = el.dataset.v; confirmTrash = ''; renderAdmin(); }
   else if (act === 'restoreTrash') restoreTrash(el.dataset.id);
   else if (act === 'killTrash') killTrash(el.dataset.id);
