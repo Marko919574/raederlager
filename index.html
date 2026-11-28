@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FFD23F">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Radsatz-Lager</title>
+<style>
+/* Layout: Kopfzeile mit Bestand, ein Arbeitsbereich je Tab, feste Tab-Leiste unten, Kamera als Vollbild-Ebene. Regalnummern sehen aus wie gelbe Regalschilder. */
+:root{
+  --bg:#EDEFF2; --surface:#FFFFFF; --ink:#17202B; --muted:#5C6877; --line:#D3D8DF;
+  --accent:#0B5C8E; --accent-ink:#FFFFFF; --tag:#FFD23F; --tag-ink:#1B1600; --ok:#1E7A4B; --warn:#B3261E; --amber:#B35C00;
+  --display:'Arial Narrow','Roboto Condensed','Helvetica Neue',Arial,sans-serif;
+  --body:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --mono:ui-monospace,'Roboto Mono',Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#12181F; --surface:#1B242E; --ink:#E8ECF1; --muted:#9AA6B4; --line:#2D3947; --accent:#5AB0E6; --accent-ink:#06121C; --ok:#5BD08F; --warn:#FF8A80; --amber:#FFB020; color-scheme:dark}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0; background:var(--bg); color:var(--ink); font-family:var(--body); font-size:16px; line-height:1.45;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 104px max(16px,env(safe-area-inset-left,0px));
+  max-width:720px; margin-inline:auto}
+h1{font-family:var(--display); font-weight:700; font-size:34px; line-height:1; margin:0; letter-spacing:.01em}
+header{display:flex; flex-direction:column; gap:4px; margin-bottom:16px}
+#stat{margin:0; color:var(--muted); font-size:15px}
+#backup,#sync{margin:0; font-size:13px; color:var(--muted)} #backup.warn,#sync.warn{color:var(--warn)} #sync.ok{color:var(--ok)}
+#login{position:fixed; inset:0; z-index:60; background:var(--bg); display:flex; align-items:flex-start; justify-content:center; padding:max(16px,env(safe-area-inset-top,0px)) 16px 16px; overflow:auto}
+#login[hidden]{display:none}
+#login .card{width:100%; max-width:420px; margin-top:8vh} #login h2{font-family:var(--display); font-size:28px; margin:0 0 4px}
+#loginMsg{min-height:22px; margin:8px 0 0; font-weight:600} #loginMsg.warn{color:var(--warn)}
+#msg{min-height:24px; margin:0 0 12px; font-weight:600}
+#msg.ok{color:var(--ok)} #msg.warn{color:var(--warn)} #msg.same{color:var(--amber)} #msg.moved{color:var(--accent)}
+label,.lab{display:block; font-family:var(--display); font-weight:700; font-size:15px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin-bottom:6px}
+.row{display:flex; gap:8px; align-items:stretch} .row>*{min-width:0}
+input[type=text],input[type=email],input[type=password],textarea{width:100%; font-family:var(--mono); font-weight:600; font-size:18px; color:var(--ink); background:var(--surface);
+  border:2px solid var(--line); border-radius:6px; padding:12px; min-height:52px}
+textarea{font-size:14px; min-height:110px; resize:vertical}
+input[type=text]:focus,input[type=email]:focus,input[type=password]:focus,textarea:focus{outline:none; border-color:var(--accent)}
+button{font:inherit; font-weight:600; min-height:52px; padding:0 16px; border-radius:6px; border:2px solid var(--accent); background:var(--accent);
+  color:var(--accent-ink); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:8px}
+button.ghost{background:transparent; color:var(--accent)}
+button.danger{border-color:var(--warn); color:var(--warn); background:transparent}
+button.danger.sure{background:var(--warn); color:var(--surface)}
+button.small{min-height:40px; padding:0 12px; font-size:14px}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+button svg{width:20px; height:20px; flex:none}
+section{margin-bottom:20px}
+.card{background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:16px}
+.tag{display:inline-block; background:var(--tag); color:var(--tag-ink); font-family:var(--mono); font-weight:700; border:2px solid var(--tag-ink);
+  border-radius:4px; padding:2px 10px; letter-spacing:.02em; overflow-wrap:anywhere}
+.tag.big{font-size:44px; line-height:1.15; padding:6px 18px; margin:4px 0 12px}
+.code{font-family:var(--mono); font-weight:700; overflow-wrap:anywhere}
+.muted{color:var(--muted); font-size:14px}
+.actions{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px}
+.hint{color:var(--muted); margin:16px 0}
+ul.plain{list-style:none; margin:12px 0 0; padding:0; display:flex; flex-direction:column; gap:8px}
+ul.plain li{display:flex; gap:12px; align-items:center; justify-content:space-between; background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:10px 12px}
+ul.plain li>div{min-width:0}
+li.pick{cursor:pointer}
+details{background:var(--surface); border:1px solid var(--line); border-radius:8px; margin-bottom:10px}
+summary{list-style:none; cursor:pointer; padding:12px; display:flex; justify-content:space-between; align-items:center; gap:12px}
+summary::-webkit-details-marker{display:none}
+details .inner{padding:0 12px 12px}
+.count{font-family:var(--display); font-size:20px; font-weight:700; color:var(--muted)}
+.tabs{position:fixed; left:0; right:0; bottom:0; background:var(--surface); border-top:1px solid var(--line); display:grid; grid-template-columns:repeat(4,1fr); gap:6px;
+  padding:8px max(12px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.tabs button{background:transparent; color:var(--muted); border-color:transparent; min-height:48px; font-family:var(--display); font-size:17px; padding:0 4px}
+.tabs button[aria-current=true]{background:var(--accent); color:var(--accent-ink)}
+.field{position:relative; flex:1; min-width:0}
+.field input{padding-right:48px}
+.clear{position:absolute; right:4px; top:50%; transform:translateY(-50%); min-height:44px; width:44px; padding:0; border:none; background:transparent; color:var(--muted); font-size:28px; line-height:1}
+.clear[hidden]{display:none}
+select{width:100%; font:inherit; font-weight:600; color:var(--ink); background:var(--surface); border:2px solid var(--line); border-radius:6px; padding:10px; min-height:48px}
+select:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+.pen{min-height:36px; width:36px; padding:0; background:transparent; border:none; color:var(--accent); vertical-align:middle}
+.pen svg{width:18px; height:18px}
+details:not([open]) .pen-regal{display:none}
+.gl{display:flex; align-items:center; gap:2px; min-width:0}
+.side{display:flex; gap:8px; align-items:center; flex-shrink:0}
+.testbar{background:#C62828; color:#fff; font-weight:700; text-align:center; padding:6px 10px; border-radius:6px; font-size:14px; margin-bottom:6px}
+.testbar[hidden]{display:none}
+.tabs.five{grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px} .tabs.five button{font-size:14px; padding:0; min-width:0}
+.tabs button[hidden]{display:none}
+h1 .tag{font-size:18px; vertical-align:middle; margin-left:10px; padding:1px 8px}
+h1 .tag[hidden]{display:none}
+#who{margin:0; font-size:14px; color:var(--muted)} #who select{width:auto; min-height:40px; padding:4px 8px; margin:0 4px; font-size:15px}
+#nMsg{margin:12px 0 0; font-weight:600; min-height:22px; overflow-wrap:anywhere} #nMsg.ok{color:var(--ok)} #nMsg.warn{color:var(--warn)}
+/* Kamera */
+#scan{position:fixed; inset:0; z-index:50; background:#000; display:flex; flex-direction:column}
+#scan[hidden]{display:none}
+#scan video{position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
+#scan .frame{position:absolute; left:50%; top:42%; width:min(80vw,520px); height:min(34vw,200px); min-height:120px; transform:translate(-50%,-50%);
+  border:3px solid var(--tag); border-radius:10px; box-shadow:0 0 0 100vmax rgba(0,0,0,.45)}
+#scan .frame.hit{border-color:#3ddc84}
+#scan .bar{position:relative; margin-top:auto; padding:16px max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  background:rgba(0,0,0,.72); color:#fff; display:flex; flex-direction:column; gap:12px}
+#scanMsg{margin:0; min-height:26px; font-weight:700; font-size:18px; text-align:center}
+#scan .bar button{background:#fff; color:#111; border-color:#fff}
+</style>
+</head>
+<body>
+<header>
+  <div id="testbar" class="testbar" hidden>TESTVERSION · hier sind keine echten Daten</div>
+  <h1>Radsatz-Lager<span id="abtTag" class="tag" hidden></span></h1>
+  <p id="who"></p>
+  <p id="stat">Lade …</p>
+  <p id="sync"></p>
+  <p id="backup"></p>
+</header>
+<p id="msg" role="status" aria-live="polite"></p>
+<main id="main"></main>
+<nav class="tabs" id="tabs" aria-label="Bereiche">
+  <button type="button" data-act="tab" data-tab="search">Suchen</button>
+  <button type="button" data-act="tab" data-tab="in">Einlagern</button>
+  <button type="button" data-act="tab" data-tab="move">Umlagern</button>
+  <button type="button" data-act="tab" data-tab="list">Lager</button>
+  <button type="button" data-act="tab" data-tab="admin" id="tabAdmin" hidden>Admin</button>
+</nav>
+<div id="scan" hidden>
+  <video id="vid" playsinline muted></video>
+  <div class="frame"></div>
+  <div class="bar"><p id="scanMsg">Barcode in den Rahmen halten</p><button type="button" data-act="closeScan">Schließen</button></div>
+</div>
+<div id="login" hidden>
+  <div class="card">
+    <h2>Anmelden</h2>
+    <p class="muted" style="margin:0 0 16px">Melde dich mit deinem Namen und deinem Passwort an. Beides bekommst du vom Admin. Auf jedem Gerät gibst du es nur einmal ein.</p>
+    <label for="em">Name</label>
+    <input type="text" id="em" autocomplete="username" autocapitalize="none" spellcheck="false" style="margin-bottom:12px">
+    <label for="pw">Passwort</label>
+    <input type="password" id="pw" autocomplete="current-password">
+    <p id="loginMsg" role="status"></p>
+    <div class="actions">
+      <button type="button" data-act="login">Anmelden</button>
+      <button type="button" class="ghost" data-act="reload">Neu laden</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="csvfile" accept=".csv,.txt,text/csv,text/plain" hidden>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const key = c => String(c).trim().toUpperCase();
+const idOf = c => { const e = encodeURIComponent(key(c)); return (e === '.' || e === '..') ? '_' + e : e; };
+const natural = (a, b) => String(a).localeCompare(String(b), 'de', {numeric: true});
+const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+
+const IS_TEST = true; /*BUILD_TEST*/
+const LOGIN_DOMAIN = 'lager.intern';
+const ABTS = [['volvo', 'Volvo'], ['kia', 'Kia'], ['ford', 'Ford']];
+let items = new Map(), tab = 'search', activeRegal = '', recent = [], moved = [], moveId = '', listFilter = '', confirmId = '';
+const NS = IS_TEST ? 'rt_' : 'rl_', kk = k => NS + String(k).replace(/^rl_/, '');
+const ls = {
+  get(k, d) { try { const v = localStorage.getItem(kk(k)); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(kk(k), v); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(kk(k)); } catch (e) {} }
+};
+
+/* ---------- Daten: Cloud (Firebase) oder nur dieses Gerät ---------- */
+const FB_BASE = 'https://www.gstatic.com/firebasejs/10.14.1/';
+/*CFG*/
+const FB_CONFIG = {
+  apiKey: "AIzaSyAhSm9lgKapDyeiWL54BejezpYXttM8MtA",
+  authDomain: "radsatz-test.firebaseapp.com",
+  projectId: "radsatz-test",
+  storageBucket: "radsatz-test.firebasestorage.app",
+  messagingSenderId: "187730779109",
+  appId: "1:187730779109:web:78ef4201629be1374b6d0c"
+};
+/*ENDCFG*/
+let mode = 'init', fb = null, unsub = null, syncState = '', gotFirst = false;
+let profile = null, isAdmin = false, curAbt = '', usersList = [], unsubProf = null, unsubUsers = null, loginNote = '', confirmUid = '';
+const abtName = a => { const x = ABTS.find(v => v[0] === a); return x ? x[1] : a; };
+const validAbt = a => ABTS.some(v => v[0] === a);
+
+/* Name -> interne Anmelde-Adresse (Firebase braucht eine E-Mail). "Anna Müller" wird zu anna.mueller@lager.intern */
+function loginOf(s) {
+  s = String(s || '').trim().toLowerCase();
+  if (s.includes('@')) return s;
+  s = s.replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
+  return s ? s + '@' + LOGIN_DOMAIN : '';
+}
+const loginShort = l => String(l || '').replace('@' + LOGIN_DOMAIN, '');
+
+function readLocal() { try { const a = JSON.parse(ls.get('rl_items', '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function loadLocal() { items = new Map(readLocal().filter(v => v && v.radsatz).map(v => [idOf(v.radsatz), v])); }
+function saveLocal() {
+  if (!ls.set('rl_items', JSON.stringify([...items.values()]))) msg('Speichern nicht möglich. Der Gerätespeicher ist voll oder gesperrt.', 'warn');
+}
+function cloudErr(e) {
+  const c = e && e.code ? String(e.code) : '';
+  msg(c.includes('permission') ? 'Keine Berechtigung für diese Aktion. Melde dich unter „Lager“ ab und neu an.' : 'Die Cloud hat die Änderung nicht angenommen. Sie wird erneut versucht, sobald Netz da ist.', 'warn');
+}
+function docRef(id) { return fb.doc(fb.db, 'abteilungen', curAbt, 'radsaetze', id); }
+function put(it) {
+  const id = idOf(it.radsatz); items.set(id, it);
+  if (mode === 'cloud') fb.setDoc(docRef(id), it).catch(cloudErr); else saveLocal();
+}
+function putMany(rows) {
+  rows.forEach(r => items.set(idOf(r.radsatz), r));
+  if (mode !== 'cloud') { saveLocal(); return; }
+  for (let i = 0; i < rows.length; i += 400) {
+    const bt = fb.writeBatch(fb.db);
+    rows.slice(i, i + 400).forEach(r => bt.set(docRef(idOf(r.radsatz)), r));
+    bt.commit().catch(cloudErr);
+  }
+}
+function del(id) {
+  items.delete(id);
+  if (mode === 'cloud') fb.deleteDoc(docRef(id)).catch(cloudErr); else saveLocal();
+}
+function regals() { const s = new Set(); items.forEach(v => s.add(key(v.regal))); return s; }
+
+function showLogin(text) { $('#login').hidden = false; loginMsg(text || '', text ? 'warn' : ''); }
+function hideLogin() { $('#login').hidden = true; $('#pw').value = ''; }
+function loginMsg(t, cls) { const m = $('#loginMsg'); m.textContent = t || ''; m.className = cls || ''; }
+function blocked(text) { mode = 'init'; showLogin(); loginMsg(text, 'warn'); }
+async function doLogin() {
+  const e = loginOf($('#em').value), p = $('#pw').value;
+  if (!e || !p) { loginMsg('Bitte Name und Passwort eingeben.', 'warn'); return; }
+  if (!fb) { loginMsg('Die Cloud ist nicht erreichbar. Prüfe das Internet.', 'warn'); return; }
+  loginMsg('Melde an …', '');
+  try { await fb.signIn(fb.auth, e, p); loginMsg('Prüfe Zugang …', ''); }
+  catch (err) {
+    const c = err && err.code ? String(err.code) : '';
+    loginMsg(/invalid-credential|wrong-password|user-not-found|invalid-email|missing-password/.test(c) ? 'Name oder Passwort stimmt nicht.'
+      : c.includes('network') ? 'Keine Verbindung zum Internet.'
+      : c.includes('too-many') ? 'Zu viele Versuche. Warte kurz und versuche es später noch einmal.'
+      : c.includes('unauthorized-domain') ? 'Diese Webadresse ist in Firebase nicht freigegeben (Authentication, Einstellungen, Autorisierte Domains).'
+      : 'Die Anmeldung hat nicht geklappt.', 'warn');
+  }
+}
+/* Daten der gewählten Abteilung abonnieren */
+function startCloud() {
+  mode = 'cloud'; gotFirst = false; syncState = ''; hideLogin();
+  items = new Map();
+  if (unsub) unsub();
+  unsub = fb.onSnapshot(fb.collection(fb.db, 'abteilungen', curAbt, 'radsaetze'), {includeMetadataChanges: true}, snap => {
+    const changed = snap.docChanges().length > 0;
+    if (changed || !gotFirst) {
+      items = new Map(snap.docs.map(d => [d.id, d.data()]).filter(x => x[1] && x[1].radsatz));
+    }
+    syncState = snap.metadata.hasPendingWrites ? 'pending' : (snap.metadata.fromCache ? 'cache' : 'ok');
+    const first = !gotFirst; gotFirst = true;
+    if (changed || first) update(); else drawHeader();
+  }, err => {
+    syncState = 'err';
+    if (err && String(err.code).includes('permission')) msg('Keine Berechtigung für diese Abteilung.', 'warn');
+    drawHeader();
+  });
+  update();
+}
+function deny(text) {
+  loginNote = text; profile = null;
+  if (fb) fb.signOut(fb.auth);
+}
+function drawWho() {
+  const t = $('#abtTag'), w = $('#who'), tb = $('#tabAdmin'), nav = $('#tabs');
+  if (!profile) { t.hidden = true; w.innerHTML = ''; tb.hidden = true; nav.classList.remove('five'); return; }
+  t.hidden = false; t.textContent = abtName(curAbt);
+  w.innerHTML = isAdmin
+    ? `Abteilung <select id="abtSel" aria-label="Abteilung wechseln">${ABTS.map(a => `<option value="${a[0]}"${a[0] === curAbt ? ' selected' : ''}>${a[1]}</option>`).join('')}</select> · ${esc(profile.name || 'Admin')}`
+    : `Angemeldet als ${esc(profile.name || '')}`;
+  tb.hidden = !isAdmin; nav.classList.toggle('five', isAdmin);
+}
+function switchAbt(a) {
+  if (!isAdmin || !validAbt(a) || a === curAbt) return;
+  curAbt = a; ls.set('rl_abt', a);
+  activeRegal = ''; ls.del('rl_regal'); recent = []; moved = []; moveId = ''; listFilter = ''; confirmId = ''; editing = null; openGroups = new Set();
+  startCloud(); drawWho(); setTab(tab);
+}
+/* Profil (Rolle, Abteilung, gesperrt?) wurde geladen oder geändert */
+function applyProfile(p) {
+  const was = profile; profile = p; isAdmin = p.role === 'admin';
+  if (!validAbt(p.abt)) { deny('Deinem Konto ist keine Abteilung zugeordnet. Bitte melde dich beim Admin.'); return; }
+  let a = p.abt;
+  if (isAdmin) { const s = ls.get('rl_abt', ''); if (validAbt(s)) a = s; }
+  const changed = !was || was.role !== p.role || a !== curAbt;
+  curAbt = a;
+  if (ls.get('rl_regal_abt', '') !== curAbt) { activeRegal = ''; ls.del('rl_regal'); }
+  if (changed) {
+    if (unsubUsers) { unsubUsers(); unsubUsers = null; }
+    usersList = [];
+    if (isAdmin) unsubUsers = fb.onSnapshot(fb.collection(fb.db, 'users'), s => {
+      usersList = s.docs.map(d => ({uid: d.id, ...d.data()}));
+      if (tab === 'admin') drawUsers();
+    }, () => {});
+    startCloud();
+    if (tab === 'admin' && !isAdmin) tab = 'search';
+    drawWho(); setTab(tab);
+  } else drawWho();
+}
+async function initCloud() {
+  if (/TEST_|HIER_/.test(FB_CONFIG.apiKey)) { blocked('Die Firebase-Zugangsdaten für diese Test-App sind noch nicht eingetragen.'); return; }
+  let A, U, F;
+  try {
+    [A, U, F] = await Promise.all([import(FB_BASE + 'firebase-app.js'), import(FB_BASE + 'firebase-auth.js'), import(FB_BASE + 'firebase-firestore.js')]);
+  } catch (e) { blocked('Keine Verbindung zur Cloud. Beim ersten Start braucht die App Internet. Prüfe die Verbindung und tippe auf „Neu laden“.'); return; }
+  try {
+    const app = A.initializeApp(FB_CONFIG);
+    let db;
+    try { db = F.initializeFirestore(app, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); }
+    catch (e) { db = F.getFirestore(app); }
+    fb = {db, auth: U.getAuth(app), signIn: U.signInWithEmailAndPassword, signOut: U.signOut,
+      initializeApp: A.initializeApp, deleteApp: A.deleteApp, getAuth: U.getAuth, createUser: U.createUserWithEmailAndPassword,
+      EmailAuthProvider: U.EmailAuthProvider, reauth: U.reauthenticateWithCredential, updatePassword: U.updatePassword,
+      doc: F.doc, collection: F.collection, setDoc: F.setDoc, deleteDoc: F.deleteDoc, writeBatch: F.writeBatch, onSnapshot: F.onSnapshot};
+    U.onAuthStateChanged(fb.auth, u => {
+      if (unsub) { unsub(); unsub = null; }
+      if (unsubProf) { unsubProf(); unsubProf = null; }
+      if (unsubUsers) { unsubUsers(); unsubUsers = null; }
+      profile = null; isAdmin = false; usersList = []; items = new Map(); syncState = ''; mode = 'init'; drawWho();
+      if (!u) { update(); const n = loginNote; loginNote = ''; showLogin(n); return; }
+      update();
+      unsubProf = fb.onSnapshot(fb.doc(fb.db, 'users', u.uid), snap => {
+        if (!snap.exists()) {
+          if (snap.metadata.fromCache) return;
+          deny('Dein Konto hat noch keinen Zugang. Bitte melde dich beim Admin.'); return;
+        }
+        const p = snap.data();
+        if (p.disabled === true) { deny('Dein Zugang ist gesperrt. Bitte melde dich beim Admin.'); return; }
+        applyProfile(p);
+      }, () => {});
+    });
+  } catch (e) { blocked('Die Cloud konnte nicht gestartet werden. Tippe auf „Neu laden“.'); }
+}
+function uploadLocal() {
+  const loc = readLocal().filter(r => r && r.radsatz && r.regal), fresh = loc.filter(r => !items.has(idOf(r.radsatz)));
+  putMany(fresh); ls.del('rl_items');
+  msg(`${fresh.length} Radsätze in die Cloud übertragen${loc.length - fresh.length ? `, ${loc.length - fresh.length} waren dort schon vorhanden` : ''}.`, 'ok');
+  update();
+}
+function drawCloudBox() {
+  const b = $('#cloudBox'); if (!b) return;
+  let h = '';
+  if (mode === 'cloud' && profile) {
+    const loc = readLocal();
+    h = `<div class="card"><div class="lab">Konto</div>
+      <p class="muted" style="margin:0">Angemeldet als <b>${esc(profile.name || '')}</b>${isAdmin ? ' (Admin)' : ''} · Abteilung ${esc(abtName(curAbt))}</p>
+      ${loc.length ? `<p style="margin:12px 0 0">Auf diesem Gerät liegen <b>${loc.length}</b> Radsätze, die noch nicht in der Cloud sind. Was es dort schon gibt, bleibt unverändert.</p>
+      <div class="actions"><button type="button" data-act="uploadLocal">In die Cloud übertragen</button></div>` : ''}
+      <details style="margin-top:12px"><summary>Passwort ändern</summary><div class="inner">
+        <label for="pwOld">Altes Passwort</label>
+        <input type="password" id="pwOld" autocomplete="current-password" style="margin-bottom:12px">
+        <label for="pwNew">Neues Passwort (mind. 6 Zeichen)</label>
+        <input type="password" id="pwNew" autocomplete="new-password">
+        <div class="actions"><button type="button" class="small" data-act="changePw">Passwort ändern</button></div>
+      </div></details>
+      <div class="actions"><button type="button" class="ghost small" data-act="logout">Abmelden</button></div></div>`;
+  }
+  if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; }
+}
+async function changePw() {
+  const o = $('#pwOld').value, n = $('#pwNew').value, u = fb && fb.auth.currentUser;
+  if (!u) return;
+  if (!o || !n) { msg('Bitte altes und neues Passwort eingeben.', 'warn'); return; }
+  if (n.length < 6) { msg('Das neue Passwort braucht mindestens 6 Zeichen.', 'warn'); return; }
+  try {
+    await fb.reauth(u, fb.EmailAuthProvider.credential(u.email, o));
+    await fb.updatePassword(u, n);
+    $('#pwOld').value = ''; $('#pwNew').value = ''; msg('Passwort geändert.', 'ok');
+  } catch (e) {
+    const c = e && e.code ? String(e.code) : '';
+    msg(/invalid-credential|wrong-password/.test(c) ? 'Das alte Passwort stimmt nicht.' : c.includes('network') ? 'Keine Verbindung zum Internet.' : c.includes('weak') ? 'Das neue Passwort ist zu schwach.' : 'Das Passwort ließ sich nicht ändern.', 'warn');
+  }
+}
+
+/* ---------- Anzeige-Helfer ---------- */
+function msg(t, cls) { const m = $('#msg'); m.textContent = t || ''; m.className = cls || ''; }
+function fmtDate(ts) { return ts ? new Date(ts).toLocaleDateString('de-DE') : ''; }
+function fmtDT(ts) { return ts ? new Date(ts).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : ''; }
+function drawHeader() {
+  $('#stat').textContent = mode === 'init' ? 'Lade …' : `${items.size} Radsätze in ${regals().size} Regalen`;
+  const sy = $('#sync'); let t = '', c = '';
+  if (mode === 'init') t = 'Verbinde mit der Cloud …';
+  else if (syncState === 'pending') t = 'Wird mit der Cloud abgeglichen …';
+  else if (syncState === 'cache') { t = 'Keine Verbindung zur Cloud. Änderungen werden später abgeglichen.'; c = 'warn'; }
+  else if (syncState === 'err') { t = 'Fehler bei der Cloud-Verbindung.'; c = 'warn'; }
+  else if (syncState === 'ok') { t = 'Mit der Cloud synchronisiert.'; c = 'ok'; }
+  sy.textContent = t; sy.className = c;
+  const lb = Number(ls.get('rl_backup', '0')), b = $('#backup');
+  if (!items.size || mode === 'cloud') { b.textContent = ''; b.className = ''; }
+  else if (!lb) { b.textContent = 'Noch keine CSV-Sicherung gemacht. Im Reiter „Lager“ speichern.'; b.className = 'warn'; }
+  else {
+    const days = Math.floor((Date.now() - lb) / 864e5);
+    b.textContent = `Letzte CSV-Sicherung: ${fmtDate(lb)}${days > 14 ? ` (vor ${days} Tagen)` : ''}`;
+    b.className = days > 14 ? 'warn' : '';
+  }
+  document.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-current', String(x.dataset.tab === tab)));
+}
+
+/* ---------- Ton bei erkanntem Barcode ---------- */
+let actx = null;
+function prepAudio() {
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    if (!actx) { const C = window.AudioContext || window.webkitAudioContext; if (C) actx = new C(); }
+    if (actx && actx.state === 'suspended') actx.resume();
+  } catch (e) {}
+}
+const SCAN_COLORS = {ok: '#3DDC84', same: '#FFB020', moved: '#6EC1FF', warn: '#FF8A80'};
+function beep(kind) {
+  if (!actx) return;
+  const tone = (f, at, dur) => {
+    try {
+      const t = actx.currentTime + at, o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) {}
+  };
+  if (kind === 'same') { tone(900, 0, 0.12); tone(900, 0.2, 0.12); }
+  else if (kind === 'warn') tone(400, 0, 0.35);
+  else tone(1800, 0, 0.16);
+}
+
+/* ---------- Kamera: Barcode direkt im Live-Bild ---------- */
+const Scanner = {
+  active: false, stream: null, timer: 0, cb: null, continuous: false, last: '', lastT: 0, detector: null, zx: null, canvas: null,
+  lockOrient() { try { const o = screen.orientation; if (o && o.lock) o.lock(o.type).catch(() => {}); } catch (e) {} },
+  unlockOrient() { try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} },
+  async open(cb, continuous) {
+    if (this.active) return;
+    prepAudio();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg('Die Kamera geht nur, wenn die App über https geöffnet wird.', 'warn'); return; }
+    this.cb = cb; this.continuous = !!continuous; this.last = ''; this.lastT = 0;
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
+    } catch (e) {
+      msg(e && e.name === 'NotAllowedError' ? 'Kamera-Zugriff ist blockiert. Erlaube die Kamera in den Browser-Einstellungen für diese Seite.' : 'Die Kamera ließ sich nicht starten.', 'warn');
+      return;
+    }
+    $('#scanMsg').textContent = 'Barcode in den Rahmen halten'; $('#scanMsg').style.color = '';
+    $('#scan').hidden = false; this.active = true;
+    this.lockOrient();
+    const prev = $('#vid'), v = document.createElement('video');
+    v.id = 'vid'; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.muted = true; v.autoplay = true;
+    v.style.opacity = '0'; v.style.transition = 'opacity .15s';
+    let shown = false;
+    const show = () => { if (!shown) { shown = true; v.style.opacity = '1'; } };
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(() => requestAnimationFrame(() => requestAnimationFrame(show)));
+    v.addEventListener('playing', () => setTimeout(show, 500), {once: true});
+    setTimeout(show, 1500);
+    prev.replaceWith(v); v.srcObject = this.stream;
+    try { await v.play(); } catch (e) {}
+    if ('BarcodeDetector' in window) { try { this.detector = new BarcodeDetector(); } catch (e) { this.detector = null; } }
+    if (!this.detector) await this.loadZx();
+    this.loop();
+  },
+  async loadZx() {
+    if (window.ZXing) { this.initZx(); return; }
+    await new Promise(res => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+      s.onload = res; s.onerror = res; document.head.appendChild(s);
+    });
+    if (window.ZXing) this.initZx();
+    else { $('#scanMsg').textContent = 'Dieser Browser kann Barcodes nicht lesen. Nutze Chrome oder Samsung Internet, oder tippe die Nummer ein.'; }
+  },
+  initZx() {
+    const hints = new Map(); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+    this.zx = new ZXing.MultiFormatReader(); this.zx.setHints(hints);
+    this.canvas = document.createElement('canvas');
+  },
+  async read() {
+    const v = $('#vid'); if (v.readyState < 2 || !v.videoWidth) return null;
+    if (this.detector) {
+      try { const r = await this.detector.detect(v); return r.length ? r[0].rawValue : null; } catch (e) { return null; }
+    }
+    if (this.zx) {
+      const c = this.canvas, w = Math.min(v.videoWidth, 1280), h = Math.round(w * v.videoHeight / v.videoWidth);
+      c.width = w; c.height = h; c.getContext('2d', {willReadFrequently: true}).drawImage(v, 0, 0, w, h);
+      try { return this.zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return null; }
+    }
+    return null;
+  },
+  loop() {
+    if (!this.active) return;
+    this.read().then(async code => {
+      if (code && this.active) {
+        code = code.trim(); const now = Date.now();
+        if (code && !(code === this.last && now - this.lastT < 3000)) {
+          this.last = code; this.lastT = now;
+          if (!this.continuous) { beep(); if (navigator.vibrate) navigator.vibrate(80); const cb = this.cb; this.close(); cb(code); return; }
+          const r = await this.cb(code);
+          const obj = r && typeof r === 'object', text = obj ? r.text : r, kind = obj ? r.kind : 'warn';
+          beep(kind); if (navigator.vibrate) navigator.vibrate(kind === 'same' ? [60, 60, 60] : 80);
+          if (text && this.active) {
+            const col = SCAN_COLORS[kind] || '#fff', m = $('#scanMsg'), fr = document.querySelector('#scan .frame');
+            m.textContent = text; m.style.color = col; fr.style.borderColor = col;
+            setTimeout(() => { fr.style.borderColor = ''; }, 700);
+          }
+        }
+      }
+      if (this.active) this.timer = setTimeout(() => this.loop(), 120);
+    });
+  },
+  close() {
+    this.active = false; clearTimeout(this.timer);
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.stream = null; $('#vid').srcObject = null; $('#scan').hidden = true;
+    this.unlockOrient();
+  }
+};
+const scan = (cb, continuous) => Scanner.open(cb, continuous);
+
+function syncClear(id) {
+  const i = $('#' + id), b = i && i.parentNode.querySelector('.clear');
+  if (b) b.hidden = !i.value;
+}
+function ageDays(ts) { return ts ? Math.max(0, Math.floor((Date.now() - ts) / 864e5)) : 0; }
+function fmtAge(ts) {
+  if (!ts) return '';
+  const d = ageDays(ts);
+  if (d === 0) return 'heute';
+  if (d === 1) return '1 Tag';
+  if (d < 60) return `${d} Tage`;
+  if (d < 730) return `${Math.floor(d / 30)} Monate`;
+  return `${Math.floor(d / 365)} Jahre`;
+}
+let ageMin = 0, sortMode = 'regal', openGroups = new Set(), editing = null;
+
+/* ---------- Tab: Suchen ---------- */
+function buildSearch() {
+  $('#main').innerHTML = `
+    <section>
+      <label for="q">Radsatz-Nummer</label>
+      <div class="row">
+        <div class="field"><input type="text" id="q" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="scannen oder eintippen"><button type="button" class="clear" data-act="clearQ" aria-label="Eingabe löschen" hidden>×</button></div>
+        <button type="button" data-act="scanQ" aria-label="Barcode mit der Kamera scannen">${CAM}Kamera</button>
+      </div>
+    </section>
+    <div id="res"></div>`;
+  const q = $('#q');
+  q.addEventListener('input', drawSearch);
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); drawSearch(); q.select(); } });
+}
+function drawSearch() {
+  const q = $('#q'); if (!q) return;
+  syncClear('q');
+  const v = q.value.trim(), res = $('#res');
+  if (!v) {
+    res.innerHTML = items.size
+      ? '<p class="hint">Scanne den Barcode eines Radsatzes. Du siehst sofort, in welchem Regal er liegt.</p>'
+      : '<p class="hint">Im Lager ist noch nichts eingetragen. Wechsle zu „Einlagern“ und scanne das erste Regal.</p>';
+    return;
+  }
+  const hit = items.get(idOf(v));
+  if (hit) {
+    const sure = confirmId === idOf(v);
+    res.innerHTML = `<div class="card">
+      <div class="lab">Liegt in Regal</div>
+      <span class="tag big">${esc(hit.regal)}</span>
+      <div class="code">${esc(hit.radsatz)}</div>
+      <div class="muted">eingelagert am ${fmtDT(hit.ts)} (${fmtAge(hit.ts)})</div>
+      <div class="actions">
+        <button type="button" class="ghost" data-act="openRegal" data-regal="${esc(hit.regal)}">Alles in diesem Regal</button>
+        <button type="button" class="ghost" data-act="moveFromSearch" data-id="${esc(idOf(v))}">Umlagern</button>
+        <button type="button" class="danger ${sure ? 'sure' : ''}" data-act="del" data-id="${esc(idOf(v))}">${sure ? 'Wirklich entnehmen?' : 'Entnehmen'}</button>
+      </div></div>`;
+    return;
+  }
+  const u = key(v);
+  const m = [...items.values()].filter(x => key(x.radsatz).includes(u)).sort((a, b) => natural(a.radsatz, b.radsatz)).slice(0, 20);
+  if (!m.length) { res.innerHTML = `<div class="card"><div class="lab">Nicht gefunden</div><div class="code">${esc(v)}</div><p class="muted">Dieser Radsatz ist nicht im Lager eingetragen.</p></div>`; return; }
+  res.innerHTML = `<div class="lab">Ähnliche Nummern</div><ul class="plain">${m.map(x =>
+    `<li class="pick" data-act="pick" data-code="${esc(x.radsatz)}"><div class="code">${esc(x.radsatz)}</div><span class="tag">${esc(x.regal)}</span></li>`).join('')}</ul>`;
+}
+
+/* ---------- Tab: Einlagern ---------- */
+function buildIn() {
+  $('#main').innerHTML = `<section id="regalBox"></section><section id="itemBox"></section><div id="recent"></div>`;
+  drawIn();
+}
+function drawIn() {
+  const rb = $('#regalBox'), ib = $('#itemBox'); if (!rb) return;
+  if (!activeRegal) {
+    rb.innerHTML = `<label for="rin">1. Regal scannen</label>
+      <div class="row"><input type="text" id="rin" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Regal-Barcode">
+      <button type="button" data-act="scanRegal" aria-label="Regal-Barcode mit der Kamera scannen">${CAM}Kamera</button></div>
+      <div class="actions"><button type="button" class="ghost" data-act="setRegal">Regal setzen</button></div>`;
+    ib.innerHTML = '<p class="hint">Danach scannst du die Radsätze, die in diesem Regal liegen. Die Kamera bleibt dabei offen, du scannst einen Radsatz nach dem anderen.</p>';
+    $('#rin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); setRegal($('#rin').value); } });
+  } else {
+    rb.innerHTML = `<div class="lab">Aktuelles Regal</div>
+      <div class="row" style="align-items:center;justify-content:space-between"><span class="tag big" style="margin:0">${esc(activeRegal)}</span>
+      <button type="button" class="ghost" data-act="clearRegal">Regal wechseln</button></div>`;
+    ib.innerHTML = `<label for="sin">2. Radsätze scannen</label>
+      <div class="row"><input type="text" id="sin" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Radsatz-Barcode">
+      <button type="button" data-act="scanItems" aria-label="Radsätze nacheinander mit der Kamera scannen">${CAM}Kamera</button></div>
+      <div class="actions"><button type="button" class="ghost" data-act="addItem">Einlagern</button></div>`;
+    $('#sin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addItem($('#sin').value); } });
+  }
+  drawRecent();
+}
+function setRegal(v) {
+  v = String(v || '').trim(); if (!v) return;
+  if (items.has(idOf(v))) { msg(`„${v}“ ist als Radsatz eingetragen. Scanne hier den Barcode des Regals.`, 'warn'); return 'Das ist ein Radsatz, kein Regal.'; }
+  activeRegal = v; ls.set('rl_regal', v); ls.set('rl_regal_abt', curAbt);
+  msg(''); drawIn(); drawHeader();
+  if (!Scanner.active) { const s = $('#sin'); if (s) s.focus(); }
+}
+function clearRegal() { activeRegal = ''; ls.del('rl_regal'); msg(''); drawIn(); const r = $('#rin'); if (r) r.focus(); }
+function addItem(v) {
+  v = String(v || '').trim(); const input = $('#sin');
+  if (!v || !activeRegal) return {text: '', kind: 'warn'};
+  let text, cls = 'ok';
+  if (regals().has(key(v))) { text = `„${v}“ ist ein Regal. Tippe auf „Regal wechseln“.`; cls = 'warn'; }
+  else {
+    const old = items.get(idOf(v)), same = old && key(old.regal) === key(activeRegal);
+    if (!same) put({radsatz: v, regal: activeRegal, ts: old && old.ts ? old.ts : Date.now()});
+    if (same) { text = `${v} war schon in Regal ${activeRegal}.`; cls = 'same'; }
+    else if (old) { text = `${v} verschoben: von ${old.regal} nach ${activeRegal}.`; cls = 'moved'; }
+    else text = `${v} liegt jetzt in Regal ${activeRegal}.`;
+    recent.unshift({radsatz: v, regal: activeRegal}); recent = recent.slice(0, 8);
+    drawRecent(); drawHeader();
+  }
+  msg(text, cls);
+  if (input) { input.value = ''; if (!Scanner.active) input.focus(); }
+  return {text, kind: cls};
+}
+function drawRecent() {
+  const r = $('#recent'); if (!r) return;
+  r.innerHTML = recent.length ? `<div class="lab">Zuletzt eingelagert</div><ul class="plain">${recent.map(x =>
+    `<li><div class="code">${esc(x.radsatz)}</div><span class="tag">${esc(x.regal)}</span></li>`).join('')}</ul>` : '';
+}
+
+/* ---------- Tab: Umlagern ---------- */
+function buildMove() {
+  $('#main').innerHTML = `<section id="mvItem"></section><section id="mvRegal"></section><div id="mvDone"></div>`;
+  drawMove();
+}
+function drawMove() {
+  const a = $('#mvItem'), b = $('#mvRegal'); if (!a) return;
+  const it = moveId ? items.get(moveId) : null;
+  if (!it) {
+    moveId = '';
+    a.innerHTML = `<label for="min">1. Radsatz scannen</label>
+      <div class="row"><input type="text" id="min" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Radsatz-Barcode">
+      <button type="button" data-act="scanMoveItem" aria-label="Radsatz-Barcode mit der Kamera scannen">${CAM}Kamera</button></div>
+      <div class="actions"><button type="button" class="ghost" data-act="pickMove">Weiter</button></div>`;
+    b.innerHTML = '<p class="hint">Danach scannst du das neue Regal. Der Radsatz wird dorthin verschoben.</p>';
+    $('#min').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pickMove($('#min').value); } });
+  } else {
+    a.innerHTML = `<div class="card"><div class="lab">Radsatz</div><div class="code" style="font-size:22px">${esc(it.radsatz)}</div>
+      <div class="lab" style="margin-top:12px">Liegt jetzt in Regal</div><span class="tag">${esc(it.regal)}</span>
+      <div class="actions"><button type="button" class="ghost small" data-act="resetMove">Anderer Radsatz</button></div></div>`;
+    b.innerHTML = `<label for="mrg">2. Neues Regal scannen</label>
+      <div class="row"><input type="text" id="mrg" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Barcode des neuen Regals">
+      <button type="button" data-act="scanMoveRegal" aria-label="Regal-Barcode mit der Kamera scannen">${CAM}Kamera</button></div>
+      <div class="actions"><button type="button" class="ghost" data-act="doMove">Umlagern</button></div>`;
+    $('#mrg').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doMove($('#mrg').value); } });
+  }
+  const d = $('#mvDone');
+  d.innerHTML = moved.length ? `<div class="lab">Zuletzt umgelagert</div><ul class="plain">${moved.map(x =>
+    `<li><div class="code">${esc(x.radsatz)}</div><span><span class="tag">${esc(x.from)}</span> → <span class="tag">${esc(x.to)}</span></span></li>`).join('')}</ul>` : '';
+}
+function pickMove(v) {
+  v = String(v || '').trim(); if (!v) return;
+  if (!items.has(idOf(v))) { msg(`„${v}“ ist nicht im Lager eingetragen. Neue Radsätze legst du unter „Einlagern“ an.`, 'warn'); return; }
+  moveId = idOf(v); msg(''); drawMove(); const r = $('#mrg'); if (r) r.focus();
+}
+function resetMove() { moveId = ''; msg(''); drawMove(); const i = $('#min'); if (i) i.focus(); }
+function doMove(v) {
+  v = String(v || '').trim(); const it = items.get(moveId);
+  if (!v || !it) return;
+  if (items.has(idOf(v))) { msg(`„${v}“ ist ein Radsatz. Scanne den Barcode des Regals.`, 'warn'); return; }
+  if (key(v) === key(it.regal)) { msg(`${it.radsatz} liegt schon in Regal ${it.regal}.`, 'warn'); return; }
+  put({radsatz: it.radsatz, regal: v, ts: it.ts || Date.now()});
+  moved.unshift({radsatz: it.radsatz, from: it.regal, to: v}); moved = moved.slice(0, 8);
+  msg(`${it.radsatz} ist umgelagert: von ${it.regal} nach ${v}.`, 'ok');
+  moveId = ''; drawMove(); drawHeader(); const i = $('#min'); if (i) i.focus();
+}
+
+/* ---------- Tab: Lager ---------- */
+function buildList() {
+  $('#main').innerHTML = `
+    <section>
+      <label for="f">Filter nach Regal oder Radsatz</label>
+      <div class="row"><div class="field"><input type="text" id="f" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="z. B. Regal scannen" value="${esc(listFilter)}"><button type="button" class="clear" data-act="clearF" aria-label="Eingabe löschen" hidden>×</button></div>
+      <button type="button" data-act="scanF" aria-label="Barcode mit der Kamera scannen">${CAM}Kamera</button></div>
+      <div class="row" style="margin-top:12px">
+        <div style="flex:1"><label for="sort">Sortierung</label>
+          <select id="sort">${[['regal', 'Nach Regal'], ['old', 'Älteste zuerst'], ['new', 'Neueste zuerst']].map(o => `<option value="${o[0]}"${o[0] === sortMode ? ' selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+      </div>
+      <p id="listInfo" class="muted" style="margin:8px 0 0"></p>
+    </section>
+    <div id="listBody"></div>
+    <div id="cloudBox" style="margin-top:20px"></div>
+    <section class="card" style="margin-top:20px">
+      <div class="lab">Sicherung und Excel</div>
+      <div class="actions" style="margin-top:0">
+        <button type="button" data-act="export">Als CSV sichern</button>
+        <button type="button" class="ghost" data-act="chooseFile">CSV laden</button>
+      </div>
+      <details style="margin-top:12px"><summary>Liste aus Excel einfügen</summary><div class="inner">
+        <p class="muted">Zwei Spalten kopieren (Regal, Radsatz) und hier einfügen. Pro Zeile ein Radsatz. Vorhandene Radsätze werden ins angegebene Regal verschoben.</p>
+        <textarea id="imp" aria-label="Regal und Radsatz" spellcheck="false" placeholder="R-01&#9;RS-1001&#10;R-01&#9;RS-1002"></textarea>
+        <div class="actions"><button type="button" data-act="import">Importieren</button></div>
+      </div></details>
+    </section>`;
+  $('#f').addEventListener('input', e => { listFilter = e.target.value.trim(); drawList(); });
+  $('#sort').addEventListener('change', e => { sortMode = e.target.value; drawList(); });
+}
+const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+function regalName(k) { for (const it of items.values()) if (key(it.regal) === k) return it.regal; return k; }
+function startEdit(type, id) {
+  confirmId = '';
+  editing = {type, id, value: type === 'item' ? ((items.get(id) || {}).radsatz || '') : regalName(id), msg: '', merge: false};
+  drawList();
+  const i = $('#ed'); if (i) { i.focus(); i.select(); }
+}
+function cancelEdit() { editing = null; drawList(); }
+function editFail(t) { editing.msg = t; drawList(); const i = $('#ed'); if (i) i.focus(); }
+function saveEdit() {
+  if (!editing) return;
+  const i = $('#ed'), nv = (i ? i.value : editing.value).trim();
+  editing.value = nv;
+  if (!nv) { editFail('Bitte etwas eingeben.'); return; }
+  if (editing.type === 'item') {
+    const old = items.get(editing.id);
+    if (!old) { editing = null; drawList(); return; }
+    const nid = idOf(nv);
+    if (nid !== editing.id) {
+      if (items.has(nid)) { editFail(`„${nv}“ gibt es schon im Lager (Regal ${items.get(nid).regal}).`); return; }
+      if (regals().has(key(nv))) { editFail(`„${nv}“ ist ein Regal.`); return; }
+    }
+    put({radsatz: nv, regal: old.regal, ts: old.ts});
+    if (nid !== editing.id) del(editing.id);
+    msg(`${old.radsatz} heißt jetzt ${nv}.`, 'ok');
+  } else {
+    const k = editing.id, nk = key(nv), oldName = regalName(k);
+    if (items.has(idOf(nv))) { editFail(`„${nv}“ ist ein Radsatz. Gib den Namen eines Regals ein.`); return; }
+    const exists = nk !== k && regals().has(nk);
+    if (exists && !editing.merge) {
+      editing.merge = true; editing.msg = `Das Regal „${regalName(nk)}“ gibt es schon. Die Radsätze kommen dort hinein.`;
+      drawList(); return;
+    }
+    const target = exists ? regalName(nk) : nv;
+    putMany([...items.values()].filter(it => key(it.regal) === k).map(it => ({...it, regal: target})));
+    if (openGroups.delete(k)) openGroups.add(key(target));
+    msg(`Regal ${oldName} heißt jetzt ${target}.`, 'ok');
+  }
+  editing = null; drawHeader(); drawList();
+}
+function drawList() {
+  const body = $('#listBody'); if (!body) return;
+  syncClear('f');
+  const v = key(listFilter), rows = [];
+  items.forEach((it, id) => {
+    if (v && !key(it.regal).includes(v) && !key(it.radsatz).includes(v)) return;
+    if (ageMin && ageDays(it.ts) < ageMin) return;
+    rows.push({id, ...it});
+  });
+  const info = $('#listInfo');
+  if (info) info.textContent = (v || ageMin) ? `${rows.length} von ${items.size} Radsätzen` : '';
+  if (!rows.length) { body.innerHTML = `<p class="hint">${items.size ? 'Dazu gibt es keinen Eintrag.' : 'Noch keine Radsätze eingelagert.'}</p>`; return; }
+  const delBtn = x => { const sure = confirmId === x.id; return `<button type="button" class="danger small ${sure ? 'sure' : ''}" data-act="del" data-id="${esc(x.id)}">${sure ? 'Sicher?' : 'Entnehmen'}</button>`; };
+  const penItem = x => `<button type="button" class="pen" data-act="editItem" data-id="${esc(x.id)}" aria-label="Radsatz-Nummer ändern">${PEN}</button>`;
+  const when = x => `${fmtDT(x.ts)} · ${fmtAge(x.ts)}`;
+  const editMsg = () => editing.msg ? `<p class="muted" style="color:var(--warn); margin:6px 0 0">${esc(editing.msg)}</p>` : '';
+  const editInput = () => `<input type="text" id="ed" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(editing.value)}">`;
+  const itemEdit = () => `<li style="flex-wrap:wrap"><div style="flex:1; min-width:200px"><label for="ed">Radsatz-Nummer ändern</label>${editInput()}${editMsg()}</div>
+    <div class="side"><button type="button" class="small" data-act="saveEdit">Speichern</button><button type="button" class="ghost small" data-act="cancelEdit">Abbrechen</button></div></li>`;
+  const itemLi = (x, withTag) => {
+    if (editing && editing.type === 'item' && editing.id === x.id) return itemEdit();
+    return `<li><div><div class="code">${esc(x.radsatz)}${penItem(x)}</div><div class="muted">${when(x)}</div></div>${withTag ? `<div class="side"><span class="tag">${esc(x.regal)}</span>${delBtn(x)}</div>` : delBtn(x)}</li>`;
+  };
+  if (sortMode !== 'regal') {
+    rows.sort((a, b) => sortMode === 'old' ? (a.ts || 0) - (b.ts || 0) : (b.ts || 0) - (a.ts || 0));
+    body.innerHTML = `<ul class="plain" style="margin-top:0">${rows.map(x => itemLi(x, true)).join('')}</ul>`;
+    return;
+  }
+  const groups = new Map();
+  rows.forEach(x => { const k = key(x.regal); if (!groups.has(k)) groups.set(k, {name: x.regal, list: []}); groups.get(k).list.push(x); });
+  const sorted = [...groups.values()].sort((a, b) => natural(a.name, b.name));
+  body.innerHTML = sorted.map(g => {
+    const k = key(g.name), isOpen = v || ageMin || sorted.length <= 2 || openGroups.has(k) || (editing && editing.type === 'regal' && editing.id === k);
+    const regalBox = editing && editing.type === 'regal' && editing.id === k
+      ? `<div class="card" style="margin-bottom:10px"><label for="ed">Regal umbenennen</label>${editInput()}${editMsg()}
+         <div class="actions"><button type="button" class="small" data-act="saveEdit">${editing.merge ? 'Zusammenlegen' : 'Speichern'}</button><button type="button" class="ghost small" data-act="cancelEdit">Abbrechen</button></div>
+         <p class="muted" style="margin:8px 0 0">Gilt für alle ${g.list.length} Radsätze in diesem Regal.</p></div>` : '';
+    return `<details data-k="${esc(k)}" ${isOpen ? 'open' : ''}><summary><span class="gl"><span class="tag">${esc(g.name)}</span><button type="button" class="pen pen-regal" data-act="editRegal" data-k="${esc(k)}" aria-label="Regal umbenennen">${PEN}</button></span><span class="count">${g.list.length} Radsätze</span></summary>
+      <div class="inner">${regalBox}<ul class="plain" style="margin-top:0">${g.list.sort((a, b) => natural(a.radsatz, b.radsatz)).map(x => itemLi(x, false)).join('')}</ul></div></details>`;
+  }).join('');
+}
+function doExport() {
+  const rows = [...items.values()].sort((a, b) => natural(a.regal, b.regal) || natural(a.radsatz, b.radsatz));
+  if (!rows.length) { msg('Es gibt noch nichts zu sichern.', 'warn'); return; }
+  const csv = '﻿' + ['Regal;Radsatz;Datum', ...rows.map(r => `${r.regal};${r.radsatz};${fmtDate(r.ts)}`)].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+  a.download = `lager-${curAbt || 'raeder'}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  ls.set('rl_backup', String(Date.now())); drawHeader(); msg('Sicherung gespeichert. Du findest die Datei im Download-Ordner.', 'ok');
+}
+function importText(t) {
+  const lines = String(t || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  let n = 0, bad = 0; const rows = [];
+  for (const l of lines) {
+    const p = l.split(/[;\t,]/).map(x => x.trim());
+    if (/^regal$/i.test(p[0])) continue;
+    if (p.length < 2 || !p[0] || !p[1]) { bad++; continue; }
+    const old = items.get(idOf(p[1]));
+    rows.push({radsatz: p[1], regal: p[0], ts: old && old.ts ? old.ts : Date.now()}); n++;
+  }
+  putMany(rows); update();
+  msg(`${n} Radsätze importiert${bad ? `, ${bad} Zeilen übersprungen` : ''}.`, bad ? 'warn' : 'ok');
+}
+
+/* ---------- Tab: Admin (Benutzer) ---------- */
+function buildAdmin() {
+  $('#main').innerHTML = `
+    <section class="card">
+      <div class="lab">Neuen Benutzer anlegen</div>
+      <label for="nn">Name</label>
+      <input type="text" id="nn" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="z. B. Anna" style="margin-bottom:6px">
+      <p class="muted" id="nLogin" style="margin:0 0 12px">Anmeldename: –</p>
+      <label for="np">Passwort (mind. 6 Zeichen)</label>
+      <input type="text" id="np" autocomplete="off" autocapitalize="none" spellcheck="false" style="margin-bottom:12px">
+      <label for="na">Abteilung</label>
+      <select id="na">${ABTS.map(a => `<option value="${a[0]}"${a[0] === curAbt ? ' selected' : ''}>${a[1]}</option>`).join('')}</select>
+      <div class="actions"><button type="button" data-act="createUser">Benutzer anlegen</button></div>
+      <p id="nMsg" role="status"></p>
+    </section>
+    <div class="lab">Benutzer</div>
+    <ul class="plain" id="userList"></ul>
+    <p class="muted">Sperren oder Löschen wirkt sofort, auch auf Geräten, an denen der Benutzer gerade angemeldet ist. Ein gelöschter Name bleibt in Firebase unter „Authentication“ als leeres Konto stehen. Willst du denselben Namen später mit einem anderen Passwort neu vergeben, lösche das Konto dort einmal.</p>`;
+  drawUsers();
+}
+function drawUsers() {
+  const ul = $('#userList'); if (!ul) return;
+  const me = fb && fb.auth.currentUser ? fb.auth.currentUser.uid : '';
+  const list = [...usersList].sort((a, b) => natural(a.name || a.login || '', b.name || b.login || ''));
+  if (!list.length) { ul.innerHTML = '<li><div class="muted">Noch keine Benutzer.</div></li>'; return; }
+  ul.innerHTML = list.map(u => {
+    const adm = u.role === 'admin', sure = confirmUid === u.uid, nm = u.name || loginShort(u.login);
+    const opts = ABTS.map(a => `<option value="${a[0]}"${a[0] === u.abt ? ' selected' : ''}>${a[1]}</option>`).join('');
+    const ctl = adm
+      ? `<span class="tag">Admin</span>`
+      : `<select data-chg="userAbt" data-uid="${esc(u.uid)}" aria-label="Abteilung von ${esc(nm)}" style="width:auto; min-height:40px">${opts}</select>
+         <button type="button" class="ghost small" data-act="toggleUser" data-uid="${esc(u.uid)}">${u.disabled ? 'Entsperren' : 'Sperren'}</button>
+         <button type="button" class="danger small ${sure ? 'sure' : ''}" data-act="delUser" data-uid="${esc(u.uid)}">${sure ? 'Sicher?' : 'Löschen'}</button>`;
+    return `<li style="flex-wrap:wrap"><div style="flex:1; min-width:150px"><div class="code">${esc(nm)}${u.uid === me ? ' (du)' : ''}</div>
+      <div class="muted">Anmeldename: ${esc(loginShort(u.login))}${u.disabled ? ' · <b style="color:var(--warn)">gesperrt</b>' : ''}</div></div>
+      <div class="side" style="flex-wrap:wrap">${ctl}</div></li>`;
+  }).join('');
+}
+async function createUser() {
+  const nm = $('#nn').value.trim(), pw = $('#np').value, abt = $('#na').value, out = $('#nMsg');
+  const say = (t, c) => { out.textContent = t; out.className = c || ''; };
+  const email = loginOf(nm);
+  if (!nm || nm.includes('@') || !email) { say('Bitte einen Namen eingeben, ohne @.', 'warn'); return; }
+  if (pw.length < 6) { say('Das Passwort braucht mindestens 6 Zeichen.', 'warn'); return; }
+  if (!validAbt(abt)) { say('Bitte eine Abteilung wählen.', 'warn'); return; }
+  if (usersList.some(u => u.login === email)) { say(`Den Namen „${nm}“ gibt es schon.`, 'warn'); return; }
+  say('Lege an …');
+  let app2 = null;
+  try {
+    app2 = fb.initializeApp(FB_CONFIG, 'second' + Date.now());
+    const a2 = fb.getAuth(app2); let uid;
+    try { uid = (await fb.createUser(a2, email, pw)).user.uid; }
+    catch (e) {
+      if (e && e.code === 'auth/email-already-in-use') {
+        try { uid = (await fb.signIn(a2, email, pw)).user.uid; }
+        catch (e2) { say('Dieser Name war früher schon vergeben. Nimm einen anderen Namen oder lösche das alte Konto in Firebase unter „Authentication“.', 'warn'); return; }
+      } else throw e;
+    }
+    await fb.setDoc(fb.doc(fb.db, 'users', uid), {name: nm, login: email, role: 'user', abt, disabled: false, created: Date.now()});
+    try { await fb.signOut(a2); } catch (e) {}
+    say(`Angelegt. Anmeldename: ${loginShort(email)} · Passwort: ${pw} · Abteilung: ${abtName(abt)}`, 'ok');
+    $('#nn').value = ''; $('#np').value = ''; $('#nLogin').textContent = 'Anmeldename: –';
+  } catch (e) {
+    const c = e && e.code ? String(e.code) : '';
+    say(c.includes('weak') ? 'Das Passwort ist zu schwach.' : c.includes('invalid-email') ? 'Dieser Name lässt sich nicht verwenden.' : c.includes('network') ? 'Keine Verbindung zum Internet.'
+      : c.includes('permission') ? 'Keine Berechtigung. Ist dein Profil als Admin eingetragen?' : 'Das Anlegen hat nicht geklappt.', 'warn');
+  } finally { if (app2) fb.deleteApp(app2).catch(() => {}); }
+}
+function setUserAbt(uid, abt) { if (validAbt(abt)) fb.setDoc(fb.doc(fb.db, 'users', uid), {abt}, {merge: true}).catch(cloudErr); }
+function toggleUser(uid) {
+  const u = usersList.find(x => x.uid === uid); if (!u || u.role === 'admin') return;
+  fb.setDoc(fb.doc(fb.db, 'users', uid), {disabled: !u.disabled}, {merge: true}).catch(cloudErr);
+}
+function removeUser(uid) {
+  const u = usersList.find(x => x.uid === uid); if (!u || u.role === 'admin') return;
+  fb.deleteDoc(fb.doc(fb.db, 'users', uid)).catch(cloudErr);
+}
+
+/* ---------- Steuerung ---------- */
+function setTab(t) {
+  Scanner.close(); tab = t; confirmId = ''; editing = null; msg('');
+  if (t === 'admin' && !isAdmin) { tab = t = 'search'; }
+  if (t === 'search') buildSearch(); else if (t === 'in') buildIn(); else if (t === 'move') buildMove(); else if (t === 'admin') buildAdmin(); else buildList();
+  update();
+}
+function update() {
+  drawHeader();
+  if (tab === 'search') drawSearch(); else if (tab === 'list') { drawCloudBox(); drawList(); } else if (tab === 'admin') drawUsers();
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'tab') setTab(el.dataset.tab);
+  else if (act === 'closeScan') Scanner.close();
+  else if (act === 'editRegal') { e.preventDefault(); openGroups.add(el.dataset.k); startEdit('regal', el.dataset.k); }
+  else if (act === 'editItem') startEdit('item', el.dataset.id);
+  else if (act === 'saveEdit') saveEdit();
+  else if (act === 'cancelEdit') cancelEdit();
+  else if (act === 'clearQ') { const q = $('#q'); q.value = ''; drawSearch(); q.focus(); }
+  else if (act === 'clearF') { const f = $('#f'); f.value = ''; listFilter = ''; drawList(); f.focus(); }
+  else if (act === 'login') doLogin();
+  else if (act === 'reload') location.reload();
+  else if (act === 'uploadLocal') uploadLocal();
+  else if (act === 'logout') { if (fb) fb.signOut(fb.auth); }
+  else if (act === 'changePw') changePw();
+  else if (act === 'createUser') createUser();
+  else if (act === 'toggleUser') toggleUser(el.dataset.uid);
+  else if (act === 'delUser') {
+    const id = el.dataset.uid;
+    if (confirmUid === id) { confirmUid = ''; removeUser(id); }
+    else { confirmUid = id; drawUsers(); setTimeout(() => { if (confirmUid === id) { confirmUid = ''; drawUsers(); } }, 4000); }
+  }
+  else if (act === 'scanQ') scan(c => { $('#q').value = c; drawSearch(); });
+  else if (act === 'scanRegal') scan(c => setRegal(c));
+  else if (act === 'scanItems') scan(c => addItem(c), true);
+  else if (act === 'scanMoveItem') scan(c => pickMove(c));
+  else if (act === 'scanMoveRegal') scan(c => doMove(c));
+  else if (act === 'scanF') scan(c => { $('#f').value = c; listFilter = c; drawList(); });
+  else if (act === 'setRegal') setRegal($('#rin').value);
+  else if (act === 'clearRegal') clearRegal();
+  else if (act === 'addItem') addItem($('#sin').value);
+  else if (act === 'pickMove') pickMove($('#min').value);
+  else if (act === 'doMove') doMove($('#mrg').value);
+  else if (act === 'resetMove') resetMove();
+  else if (act === 'pick') { $('#q').value = el.dataset.code; drawSearch(); }
+  else if (act === 'openRegal') { listFilter = el.dataset.regal; setTab('list'); }
+  else if (act === 'moveFromSearch') { const id = el.dataset.id; setTab('move'); moveId = id; drawMove(); const r = $('#mrg'); if (r) r.focus(); }
+  else if (act === 'export') doExport();
+  else if (act === 'chooseFile') $('#csvfile').click();
+  else if (act === 'import') { importText($('#imp').value); $('#imp').value = ''; }
+  else if (act === 'del') {
+    const id = el.dataset.id;
+    if (confirmId === id) {
+      confirmId = ''; const gone = items.get(id); del(id);
+      msg(`${gone ? gone.radsatz : 'Radsatz'} entnommen.`, 'ok'); drawHeader();
+      if (tab === 'search') { const q = $('#q'); if (q) { q.value = ''; drawSearch(); q.focus(); } } else drawList();
+    }
+    else { confirmId = id; update(); setTimeout(() => { if (confirmId === id) { confirmId = ''; update(); } }, 4000); }
+  }
+});
+$('#csvfile').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => importText(String(r.result).replace(/^﻿/, '')); r.readAsText(f, 'utf-8'); e.target.value = '';
+});
+$('#pw').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doLogin(); } });
+document.addEventListener('toggle', e => {
+  const d = e.target; if (!d || d.tagName !== 'DETAILS' || !d.dataset.k) return;
+  if (d.open) openGroups.add(d.dataset.k); else openGroups.delete(d.dataset.k);
+}, true);
+document.addEventListener('input', e => {
+  if (editing && e.target.id === 'ed') { editing.value = e.target.value; editing.merge = false; }
+  if (e.target.id === 'nn') { const l = loginOf(e.target.value); $('#nLogin').textContent = 'Anmeldename: ' + (l && !e.target.value.includes('@') ? loginShort(l) : '–'); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'abtSel') switchAbt(t.value);
+  else if (t.dataset && t.dataset.chg === 'userAbt') setUserAbt(t.dataset.uid, t.value);
+});
+document.addEventListener('keydown', e => {
+  if (!editing || e.target.id !== 'ed') return;
+  if (e.key === 'Enter') { e.preventDefault(); saveEdit(); } else if (e.key === 'Escape') cancelEdit();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) Scanner.close(); });
+
+activeRegal = ls.get('rl_regal', '');
+if (IS_TEST) { document.title = 'Lager TEST'; $('#testbar').hidden = false; document.querySelector('meta[name=theme-color]').content = '#C62828'; }
+setTab(activeRegal ? 'in' : 'search');
+initCloud();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
