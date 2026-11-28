@@ -111,7 +111,6 @@ h1 .tag[hidden]{display:none}
   <div id="testbar" class="testbar" hidden>TESTVERSION · hier sind keine echten Daten</div>
   <h1>Räderlager<span id="abtTag" class="tag" hidden></span></h1>
   <p id="who"></p>
-  <div id="abtPanel"></div>
   <p id="stat">Lade …</p>
   <p id="sync"></p>
   <p id="backup"></p>
@@ -272,9 +271,7 @@ function drawWho() {
   t.hidden = false; t.textContent = abtName(curAbt);
   const list = ABTS.some(a => a[0] === curAbt) ? ABTS : [[curAbt, abtName(curAbt)], ...ABTS];
   w.innerHTML = isAdmin
-    ? `<span class="whoRow">Abteilung <select id="abtSel" aria-label="Abteilung wechseln">${list.map(a => `<option value="${esc(a[0])}"${a[0] === curAbt ? ' selected' : ''}>${esc(a[1])}</option>`).join('')}</select>
-        <button type="button" class="iconbtn" data-act="abtAdd" aria-label="Abteilung hinzufügen">${ICON_PLUS}</button>
-        <button type="button" class="iconbtn danger" data-act="abtDel" aria-label="Abteilung löschen">${ICON_TRASH}</button></span>`
+    ? `<span class="whoRow">Abteilung <select id="abtSel" aria-label="Abteilung wechseln">${list.map(a => `<option value="${esc(a[0])}"${a[0] === curAbt ? ' selected' : ''}>${esc(a[1])}</option>`).join('')}</select></span>`
     : `Angemeldet als ${esc(profile.name || '')}`;
   tb.hidden = !isAdmin; nav.classList.toggle('five', isAdmin);
 }
@@ -877,48 +874,59 @@ function onDepts(snap) {
 function refreshAbtLists() {
   const na = $('#na');
   if (na) { const v = na.value; na.innerHTML = ABTS.map(a => `<option value="${a[0]}">${esc(a[1])}</option>`).join(''); na.value = validAbt(v) ? v : curAbt; }
-  if (tab === 'admin') drawUsers();
+  if (tab === 'admin') { if (adminView === 'users') drawUsers(); else if (adminView === 'abt') drawAbtPanel(); }
+}
+function abtViewHtml() {
+  return `<section class="card">
+      <div class="lab">Neue Abteilung anlegen</div>
+      <label for="abtNew">Name</label>
+      <input type="text" id="abtNew" autocomplete="off" autocapitalize="words" spellcheck="false" style="margin-bottom:12px">
+      <div class="actions"><button type="button" data-act="abtSave">${ICON_PLUS} Abteilung anlegen</button></div>
+      <p id="abtMsg" role="status" style="margin:12px 0 0; font-weight:600; min-height:22px"></p>
+    </section>
+    <div class="lab">Abteilungen</div>
+    <ul class="plain" id="abtList"></ul>
+    <div id="abtPanel"></div>`;
 }
 function drawAbtPanel() {
+  const ul = $('#abtList'); if (!ul) return;
+  ul.innerHTML = ABTS.map(a => {
+    const n = usersList.filter(u => u.abt === a[0] && u.role !== 'admin').length;
+    return `<li><div style="flex:1"><div class="code">${esc(a[1])}${a[0] === curAbt ? ' <span class="tag">gewählt</span>' : ''}</div>
+      <div class="muted">${n} ${n === 1 ? 'Benutzer' : 'Benutzer'}</div></div>
+      <div class="side"><button type="button" class="iconbtn danger" data-act="abtDel" data-id="${esc(a[0])}" aria-label="Abteilung ${esc(a[1])} löschen">${ICON_TRASH}</button></div></li>`;
+  }).join('') || '<li><div class="muted">Noch keine Abteilungen.</div></li>';
   const el = $('#abtPanel'); if (!el) return;
   if (!abtUi || !isAdmin) { el.innerHTML = ''; return; }
   const warn = abtUi.msg ? `<p class="muted" style="color:var(--warn); margin:6px 0 0">${esc(abtUi.msg)}</p>` : '';
-  if (abtUi.mode === 'add') {
-    el.innerHTML = `<div class="card" style="margin-top:8px"><label for="abtIn">Neue Abteilung</label>
-      <input type="text" id="abtIn" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(abtUi.value)}">${warn}
-      <div class="actions"><button type="button" class="small" data-act="abtSave">Anlegen</button><button type="button" class="ghost small" data-act="abtCancel">Abbrechen</button></div></div>`;
-    return;
-  }
   const id = abtUi.id, name = abtName(id), people = usersList.filter(u => u.abt === id && u.role !== 'admin');
   if (ABTS.length <= 1) {
     el.innerHTML = `<div class="card" style="margin-top:8px"><p style="margin:0">Die letzte Abteilung kann nicht gelöscht werden.</p><div class="actions"><button type="button" class="ghost small" data-act="abtCancel">OK</button></div></div>`;
   } else if (people.length) {
     el.innerHTML = `<div class="card" style="margin-top:8px"><p style="margin:0">In <b>${esc(name)}</b> arbeiten noch ${people.length} Benutzer: ${people.map(u => esc(u.name || loginShort(u.login))).join(', ')}.</p>
-      <p class="muted" style="margin:8px 0 0">Verschiebe sie zuerst in eine andere Abteilung oder lösche sie im Reiter „Admin“. Danach kannst du die Abteilung löschen.</p>
+      <p class="muted" style="margin:8px 0 0">Verschiebe sie zuerst in eine andere Abteilung oder lösche sie im Reiter „Benutzer“. Danach kannst du die Abteilung löschen.</p>
       <div class="actions"><button type="button" class="ghost small" data-act="abtCancel">OK</button></div></div>`;
   } else {
     el.innerHTML = `<div class="card" style="margin-top:8px"><p style="margin:0">Abteilung <b>${esc(name)}</b> löschen?</p>
-      <p class="muted" style="margin:8px 0">Alle Radsätze (${id === curAbt ? items.size : 'der Abteilung'}), der Papierkorb und der Verlauf dieser Abteilung werden endgültig gelöscht. Mach vorher eine CSV-Sicherung. Tippe zur Bestätigung den Namen der Abteilung:</p>
+      <p class="muted" style="margin:8px 0">Alle Radsätze, der Papierkorb und der Verlauf dieser Abteilung werden endgültig gelöscht. Mach vorher eine CSV-Sicherung. Tippe zur Bestätigung den Namen der Abteilung:</p>
       <input type="text" id="abtIn" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(abtUi.value)}">${warn}
       <div class="actions"><button type="button" class="danger small" data-act="abtDelGo">Endgültig löschen</button><button type="button" class="ghost small" data-act="abtCancel">Abbrechen</button></div></div>`;
+    const i = $('#abtIn'); if (i) i.focus();
   }
-  const i = $('#abtIn'); if (i) { i.focus(); }
 }
-function abtFail(t) { abtUi.msg = t; drawAbtPanel(); }
+function abtFail(t) { if (abtUi) { abtUi.msg = t; drawAbtPanel(); } }
 async function abtSave() {
-  if (!abtUi || abtUi.mode !== 'add') return;
-  const i = $('#abtIn'), name = (i ? i.value : abtUi.value).trim().replace(/\s+/g, ' ');
-  abtUi.value = name;
-  const id = slugOf(name);
-  if (!name || !id) { abtFail('Bitte einen Namen eingeben.'); return; }
-  if (name.length > 30) { abtFail('Der Name ist zu lang (höchstens 30 Zeichen).'); return; }
-  if (ABTS.some(v => v[0] === id || v[1].toLowerCase() === name.toLowerCase())) { abtFail(`Die Abteilung „${name}“ gibt es schon.`); return; }
+  const i = $('#abtNew'), out = $('#abtMsg'); if (!i) return;
+  const say = (t, c) => { out.textContent = t; out.style.color = c === 'ok' ? 'var(--ok)' : c === 'warn' ? 'var(--warn)' : ''; };
+  const name = i.value.trim().replace(/\s+/g, ' '), id = slugOf(name);
+  if (!name || !id) { say('Bitte einen Namen eingeben.', 'warn'); return; }
+  if (name.length > 30) { say('Der Name ist zu lang (höchstens 30 Zeichen).', 'warn'); return; }
+  if (ABTS.some(v => v[0] === id || v[1].toLowerCase() === name.toLowerCase())) { say(`Die Abteilung „${name}“ gibt es schon.`, 'warn'); return; }
   try {
     await fb.setDoc(fb.doc(fb.db, 'abteilungen', id), {name, created: Date.now()});
     if (!validAbt(id)) ABTS = [...ABTS, [id, name]];
-    abtUi = null; drawAbtPanel(); switchAbt(id); refreshAbtLists();
-    msg(`Abteilung ${name} ist angelegt.`, 'ok');
-  } catch (e) { abtFail('Das Anlegen hat nicht geklappt.'); }
+    i.value = ''; say(`Abteilung ${name} ist angelegt.`, 'ok'); drawWho(); refreshAbtLists();
+  } catch (e) { say('Das Anlegen hat nicht geklappt.', 'warn'); }
 }
 async function wipeAbt(id) {
   for (const col of ['radsaetze', 'papierkorb', 'verlauf']) {
@@ -986,7 +994,7 @@ function startAdminSubs() {
   }
 }
 function buildAdmin() {
-  $('#main').innerHTML = `<div class="seg" id="adminNav">${[['users', 'Benutzer'], ['trash', 'Papierkorb'], ['log', 'Verlauf']].map(v =>
+  $('#main').innerHTML = `<div class="seg" id="adminNav">${[['users', 'Benutzer'], ['abt', 'Abteilungen'], ['trash', 'Papierkorb'], ['log', 'Verlauf']].map(v =>
     `<button type="button" data-act="adminView" data-v="${v[0]}" aria-current="${adminView === v[0]}">${v[1]}</button>`).join('')}</div><div id="adminBody"></div>`;
   renderAdmin();
 }
@@ -995,6 +1003,7 @@ function renderAdmin() {
   document.querySelectorAll('#adminNav button').forEach(b => b.setAttribute('aria-current', String(b.dataset.v === adminView)));
   const b = $('#adminBody'); if (!b) return;
   if (adminView === 'users') { b.innerHTML = usersHtml(); drawUsers(); drawAccountBox(); }
+  else if (adminView === 'abt') { b.innerHTML = abtViewHtml(); drawAbtPanel(); }
   else if (adminView === 'trash') {
     b.innerHTML = `<p class="muted" style="margin:0 0 12px">Abteilung ${esc(abtName(curAbt))}. Entnommene Radsätze bleiben hier 7 Tage und können zurückgeholt werden.</p><ul class="plain" id="trashList" style="margin-top:0"></ul>`;
     drawTrash();
@@ -1188,8 +1197,7 @@ document.addEventListener('click', e => {
   else if (act === 'uploadLocal') uploadLocal();
   else if (act === 'logout') { if (fb) fb.signOut(fb.auth); }
   else if (act === 'changePw') changePw();
-  else if (act === 'abtAdd') { abtUi = {mode: 'add', value: '', msg: ''}; drawAbtPanel(); }
-  else if (act === 'abtDel') { abtUi = {mode: 'del', id: curAbt, value: '', msg: ''}; drawAbtPanel(); }
+  else if (act === 'abtDel') { abtUi = {mode: 'del', id: el.dataset.id, value: '', msg: ''}; drawAbtPanel(); }
   else if (act === 'abtSave') abtSave();
   else if (act === 'abtDelGo') abtDelGo();
   else if (act === 'abtCancel') { abtUi = null; drawAbtPanel(); }
@@ -1257,7 +1265,8 @@ document.addEventListener('change', e => {
   else if (t.dataset && t.dataset.chg === 'userAbt') setUserAbt(t.dataset.uid, t.value);
 });
 document.addEventListener('keydown', e => {
-  if (abtUi && e.target.id === 'abtIn') { if (e.key === 'Enter') { e.preventDefault(); if (abtUi.mode === 'add') abtSave(); else abtDelGo(); } else if (e.key === 'Escape') { abtUi = null; drawAbtPanel(); } return; }
+  if (e.target.id === 'abtNew' && e.key === 'Enter') { e.preventDefault(); abtSave(); return; }
+  if (abtUi && e.target.id === 'abtIn') { if (e.key === 'Enter') { e.preventDefault(); abtDelGo(); } else if (e.key === 'Escape') { abtUi = null; drawAbtPanel(); } return; }
   if (pwEdit && e.target.id === 'pwEd') { if (e.key === 'Enter') { e.preventDefault(); adminSetPw(); } else if (e.key === 'Escape') { pwEdit = null; drawUsers(); } return; }
   if (!editing || e.target.id !== 'ed') return;
   if (e.key === 'Enter') { e.preventDefault(); saveEdit(); } else if (e.key === 'Escape') cancelEdit();
