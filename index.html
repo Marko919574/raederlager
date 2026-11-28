@@ -361,7 +361,21 @@ function drawCloudBox() {
 /* ---------- Anzeige-Helfer ---------- */
 function msg(t, cls) { const m = $('#msg'); m.textContent = t || ''; m.className = cls || ''; }
 function fmtDate(ts) { return ts ? new Date(ts).toLocaleDateString('de-DE') : ''; }
-function fmtDT(ts) { return ts ? new Date(ts).toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'}) : ''; }
+function fmtDT(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (!d.getHours() && !d.getMinutes() && !d.getSeconds() && !d.getMilliseconds()) return fmtDate(ts);   /* nur Datum bekannt (z. B. aus CSV) */
+  return d.toLocaleString('de-DE', {dateStyle: 'short', timeStyle: 'short'});
+}
+/* Datum aus CSV: 05.03.2025, 5.3.25 oder 2025-03-05 -> Beginn dieses Tages, sonst 0 */
+function parseDate(t) {
+  t = String(t || '').trim(); let m, y, mo, d;
+  if ((m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/))) { d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; }
+  else if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else return 0;
+  const dt = new Date(y, mo - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d && y > 2000 && y < 2100 ? dt.getTime() : 0;
+}
 function drawHeader() {
   $('#stat').textContent = mode === 'init' ? 'Lade …' : `${items.size} Radsätze in ${regals().size} Regalen`;
   const sy = $('#sync'); let t = '', c = '';
@@ -799,7 +813,9 @@ function importText(t) {
     if (/^regal$/i.test(p[0])) continue;
     if (p.length < 2 || !p[0] || !p[1]) { bad++; continue; }
     const old = items.get(idOf(p[1]));
-    rows.push({radsatz: p[1], regal: p[0], ts: old && old.ts ? old.ts : Date.now()}); n++;
+    const cd = parseDate(p[2]);   /* Datum aus der CSV hat Vorrang. Gleicher Tag wie bisher: genaue Uhrzeit behalten */
+    const ts = cd ? (old && old.ts && fmtDate(old.ts) === fmtDate(cd) ? old.ts : cd) : (old && old.ts ? old.ts : Date.now());
+    rows.push({radsatz: p[1], regal: p[0], ts}); n++;
   }
   putMany(rows); update();
   if (n) logEv({act: 'import', n});
