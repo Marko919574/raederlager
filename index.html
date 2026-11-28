@@ -853,6 +853,7 @@ function importText(t) {
 
 /* ---------- Abteilungen verwalten (Admin) ---------- */
 const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_DICE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="8.5" cy="15.5" r="1" fill="currentColor"/><circle cx="15.5" cy="15.5" r="1" fill="currentColor"/></svg>';
 const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></svg>';
 let seeded = false;
 const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
@@ -1072,7 +1073,8 @@ function usersHtml() {
       <input type="text" id="nn" autocomplete="off" autocapitalize="words" spellcheck="false" style="margin-bottom:6px">
       <p class="muted" id="nLogin" style="margin:0 0 12px">Anmeldename: –</p>
       <label for="np">Passwort (mind. 6 Zeichen)</label>
-      <input type="text" id="np" autocomplete="off" autocapitalize="none" spellcheck="false" style="margin-bottom:12px">
+      <div style="display:flex; gap:8px; align-items:center; margin-bottom:12px"><input type="text" id="np" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="numeric" style="flex:1; min-width:0">
+        <button type="button" class="iconbtn" data-act="dice" aria-label="Zufälliges Passwort vorschlagen" title="Zufälliges Passwort">${ICON_DICE}</button></div>
       <label for="na">Abteilung</label>
       <select id="na">${ABTS.map(a => `<option value="${a[0]}"${a[0] === curAbt ? ' selected' : ''}>${a[1]}</option>`).join('')}</select>
       <div class="actions"><button type="button" data-act="createUser">Benutzer anlegen</button></div>
@@ -1208,6 +1210,7 @@ document.addEventListener('click', e => {
   else if (act === 'editPw') { pwEdit = {uid: el.dataset.uid, value: '', msg: ''}; drawUsers(); const i = $('#pwEd'); if (i) i.focus(); }
   else if (act === 'cancelPw') { pwEdit = null; drawUsers(); }
   else if (act === 'savePw') adminSetPw();
+  else if (act === 'dice') { const a = new Uint32Array(8); crypto.getRandomValues(a); const i = $('#np'); if (i) { i.value = [...a].map(x => x % 10).join(''); i.focus(); } }
   else if (act === 'createUser') createUser();
   else if (act === 'toggleUser') toggleUser(el.dataset.uid);
   else if (act === 'delUser') {
