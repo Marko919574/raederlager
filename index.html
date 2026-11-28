@@ -346,30 +346,9 @@ function drawCloudBox() {
       <p class="muted" style="margin:0">Angemeldet als <b>${esc(profile.name || '')}</b>${isAdmin ? ' (Admin)' : ''} · Abteilung ${esc(abtName(curAbt))}</p>
       ${loc.length ? `<p style="margin:12px 0 0">Auf diesem Gerät liegen <b>${loc.length}</b> Radsätze, die noch nicht in der Cloud sind. Was es dort schon gibt, bleibt unverändert.</p>
       <div class="actions"><button type="button" data-act="uploadLocal">In die Cloud übertragen</button></div>` : ''}
-      <details style="margin-top:12px"><summary>Passwort ändern</summary><div class="inner">
-        <label for="pwOld">Altes Passwort</label>
-        <input type="password" id="pwOld" autocomplete="current-password" style="margin-bottom:12px">
-        <label for="pwNew">Neues Passwort (mind. 6 Zeichen)</label>
-        <input type="password" id="pwNew" autocomplete="new-password">
-        <div class="actions"><button type="button" class="small" data-act="changePw">Passwort ändern</button></div>
-      </div></details>
       <div class="actions"><button type="button" class="ghost small" data-act="logout">Abmelden</button></div></div>`;
   }
   if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; }
-}
-async function changePw() {
-  const o = $('#pwOld').value, n = $('#pwNew').value, u = fb && fb.auth.currentUser;
-  if (!u) return;
-  if (!o || !n) { msg('Bitte altes und neues Passwort eingeben.', 'warn'); return; }
-  if (n.length < 6) { msg('Das neue Passwort braucht mindestens 6 Zeichen.', 'warn'); return; }
-  try {
-    await fb.reauth(u, fb.EmailAuthProvider.credential(u.email, o));
-    await fb.updatePassword(u, n);
-    $('#pwOld').value = ''; $('#pwNew').value = ''; msg('Passwort geändert.', 'ok');
-  } catch (e) {
-    const c = e && e.code ? String(e.code) : '';
-    msg(/invalid-credential|wrong-password/.test(c) ? 'Das alte Passwort stimmt nicht.' : c.includes('network') ? 'Keine Verbindung zum Internet.' : c.includes('weak') ? 'Das neue Passwort ist zu schwach.' : 'Das Passwort ließ sich nicht ändern.', 'warn');
-  }
 }
 
 /* ---------- Anzeige-Helfer ---------- */
@@ -816,6 +795,7 @@ function importText(t) {
 }
 
 /* ---------- Tab: Admin (Benutzer) ---------- */
+let showPw = new Set(), pwEdit = null;
 function buildAdmin() {
   $('#main').innerHTML = `
     <section class="card">
@@ -843,13 +823,20 @@ function drawUsers() {
   ul.innerHTML = list.map(u => {
     const adm = u.role === 'admin', sure = confirmUid === u.uid, nm = u.name || loginShort(u.login);
     const opts = ABTS.map(a => `<option value="${a[0]}"${a[0] === u.abt ? ' selected' : ''}>${a[1]}</option>`).join('');
+    const ed = pwEdit && pwEdit.uid === u.uid;
+    const pwBlock = adm ? '' : `<div class="muted" style="margin-top:4px">Passwort: ${u.pw
+      ? `<span class="code">${showPw.has(u.uid) ? esc(u.pw) : '••••••'}</span> <button type="button" class="ghost small" data-act="togglePw" data-uid="${esc(u.uid)}">${showPw.has(u.uid) ? 'Verbergen' : 'Anzeigen'}</button> <button type="button" class="ghost small" data-act="editPw" data-uid="${esc(u.uid)}">Ändern</button>`
+      : 'unbekannt. Nur in Firebase änderbar: Konto dort löschen und neu anlegen.'}</div>
+      ${ed ? `<div style="margin-top:8px"><label for="pwEd">Neues Passwort (mind. 6 Zeichen)</label><input type="text" id="pwEd" value="${esc(pwEdit.value)}" autocomplete="off" autocapitalize="none" spellcheck="false">
+        ${pwEdit.msg ? `<p class="muted" style="color:var(--warn); margin:6px 0 0">${esc(pwEdit.msg)}</p>` : ''}
+        <div class="actions"><button type="button" class="small" data-act="savePw">Speichern</button><button type="button" class="ghost small" data-act="cancelPw">Abbrechen</button></div></div>` : ''}`;
     const ctl = adm
       ? `<span class="tag">Admin</span>`
       : `<select data-chg="userAbt" data-uid="${esc(u.uid)}" aria-label="Abteilung von ${esc(nm)}" style="width:auto; min-height:40px">${opts}</select>
          <button type="button" class="ghost small" data-act="toggleUser" data-uid="${esc(u.uid)}">${u.disabled ? 'Entsperren' : 'Sperren'}</button>
          <button type="button" class="danger small ${sure ? 'sure' : ''}" data-act="delUser" data-uid="${esc(u.uid)}">${sure ? 'Sicher?' : 'Löschen'}</button>`;
     return `<li style="flex-wrap:wrap"><div style="flex:1; min-width:150px"><div class="code">${esc(nm)}${u.uid === me ? ' (du)' : ''}</div>
-      <div class="muted">Anmeldename: ${esc(loginShort(u.login))}${u.disabled ? ' · <b style="color:var(--warn)">gesperrt</b>' : ''}</div></div>
+      <div class="muted">Anmeldename: ${esc(loginShort(u.login))}${u.disabled ? ' · <b style="color:var(--warn)">gesperrt</b>' : ''}</div>${pwBlock}</div>
       <div class="side" style="flex-wrap:wrap">${ctl}</div></li>`;
   }).join('');
 }
@@ -873,7 +860,7 @@ async function createUser() {
         catch (e2) { say('Dieser Name war früher schon vergeben. Nimm einen anderen Namen oder lösche das alte Konto in Firebase unter „Authentication“.', 'warn'); return; }
       } else throw e;
     }
-    await fb.setDoc(fb.doc(fb.db, 'users', uid), {name: nm, login: email, role: 'user', abt, disabled: false, created: Date.now()});
+    await fb.setDoc(fb.doc(fb.db, 'users', uid), {name: nm, login: email, role: 'user', abt, disabled: false, pw, created: Date.now()});
     try { await fb.signOut(a2); } catch (e) {}
     say(`Angelegt. Anmeldename: ${loginShort(email)} · Passwort: ${pw} · Abteilung: ${abtName(abt)}`, 'ok');
     $('#nn').value = ''; $('#np').value = ''; $('#nLogin').textContent = 'Anmeldename: –';
@@ -881,6 +868,28 @@ async function createUser() {
     const c = e && e.code ? String(e.code) : '';
     say(c.includes('weak') ? 'Das Passwort ist zu schwach.' : c.includes('invalid-email') ? 'Dieser Name lässt sich nicht verwenden.' : c.includes('network') ? 'Keine Verbindung zum Internet.'
       : c.includes('permission') ? 'Keine Berechtigung. Ist dein Profil als Admin eingetragen?' : 'Das Anlegen hat nicht geklappt.', 'warn');
+  } finally { if (app2) fb.deleteApp(app2).catch(() => {}); }
+}
+async function adminSetPw() {
+  if (!pwEdit) return;
+  const u = usersList.find(x => x.uid === pwEdit.uid), i = $('#pwEd'), nw = i ? i.value : pwEdit.value;
+  pwEdit.value = nw;
+  const fail = t => { pwEdit.msg = t; drawUsers(); const e = $('#pwEd'); if (e) e.focus(); };
+  if (!u || !u.pw) { fail('Das alte Passwort ist nicht gespeichert.'); return; }
+  if (nw.length < 6) { fail('Das Passwort braucht mindestens 6 Zeichen.'); return; }
+  if (nw === u.pw) { fail('Das ist schon das aktuelle Passwort.'); return; }
+  pwEdit.msg = 'Ändere …'; drawUsers();
+  let app2 = null;
+  try {
+    app2 = fb.initializeApp(FB_CONFIG, 'second' + Date.now());
+    const a2 = fb.getAuth(app2), cr = await fb.signIn(a2, u.login, u.pw);
+    await fb.updatePassword(cr.user, nw);
+    await fb.setDoc(fb.doc(fb.db, 'users', u.uid), {pw: nw}, {merge: true});
+    try { await fb.signOut(a2); } catch (e) {}
+    showPw.add(u.uid); pwEdit = null; drawUsers(); msg(`Passwort von ${u.name || loginShort(u.login)} geändert.`, 'ok');
+  } catch (e) {
+    const c = e && e.code ? String(e.code) : '';
+    fail(/invalid-credential|wrong-password/.test(c) ? 'Das gespeicherte Passwort passt nicht mehr zum Konto. Lösche das Konto in Firebase und lege es neu an.' : c.includes('network') ? 'Keine Verbindung zum Internet.' : 'Das Passwort ließ sich nicht ändern.');
   } finally { if (app2) fb.deleteApp(app2).catch(() => {}); }
 }
 function setUserAbt(uid, abt) { if (validAbt(abt)) fb.setDoc(fb.doc(fb.db, 'users', uid), {abt}, {merge: true}).catch(cloudErr); }
@@ -919,7 +928,10 @@ document.addEventListener('click', e => {
   else if (act === 'reload') location.reload();
   else if (act === 'uploadLocal') uploadLocal();
   else if (act === 'logout') { if (fb) fb.signOut(fb.auth); }
-  else if (act === 'changePw') changePw();
+  else if (act === 'togglePw') { const id = el.dataset.uid; if (showPw.has(id)) showPw.delete(id); else showPw.add(id); drawUsers(); }
+  else if (act === 'editPw') { pwEdit = {uid: el.dataset.uid, value: '', msg: ''}; drawUsers(); const i = $('#pwEd'); if (i) i.focus(); }
+  else if (act === 'cancelPw') { pwEdit = null; drawUsers(); }
+  else if (act === 'savePw') adminSetPw();
   else if (act === 'createUser') createUser();
   else if (act === 'toggleUser') toggleUser(el.dataset.uid);
   else if (act === 'delUser') {
@@ -966,6 +978,7 @@ document.addEventListener('toggle', e => {
 }, true);
 document.addEventListener('input', e => {
   if (editing && e.target.id === 'ed') { editing.value = e.target.value; editing.merge = false; }
+  if (pwEdit && e.target.id === 'pwEd') pwEdit.value = e.target.value;
   if (e.target.id === 'nn') { const l = loginOf(e.target.value); $('#nLogin').textContent = 'Anmeldename: ' + (l && !e.target.value.includes('@') ? loginShort(l) : '–'); }
 });
 document.addEventListener('change', e => {
@@ -974,6 +987,7 @@ document.addEventListener('change', e => {
   else if (t.dataset && t.dataset.chg === 'userAbt') setUserAbt(t.dataset.uid, t.value);
 });
 document.addEventListener('keydown', e => {
+  if (pwEdit && e.target.id === 'pwEd') { if (e.key === 'Enter') { e.preventDefault(); adminSetPw(); } else if (e.key === 'Escape') { pwEdit = null; drawUsers(); } return; }
   if (!editing || e.target.id !== 'ed') return;
   if (e.key === 'Enter') { e.preventDefault(); saveEdit(); } else if (e.key === 'Escape') cancelEdit();
 });
