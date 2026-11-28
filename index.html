@@ -761,7 +761,7 @@ function drawList() {
   rows.forEach(x => { const k = key(x.regal); if (!groups.has(k)) groups.set(k, {name: x.regal, list: []}); groups.get(k).list.push(x); });
   const sorted = [...groups.values()].sort((a, b) => natural(a.name, b.name));
   body.innerHTML = sorted.map(g => {
-    const k = key(g.name), isOpen = v || ageMin || sorted.length <= 2 || openGroups.has(k) || (editing && editing.type === 'regal' && editing.id === k);
+    const k = key(g.name), isOpen = v || ageMin || openGroups.has(k) || (editing && editing.type === 'regal' && editing.id === k);
     const regalBox = editing && editing.type === 'regal' && editing.id === k
       ? `<div class="card" style="margin-bottom:10px"><label for="ed">Regal umbenennen</label>${editInput()}${editMsg()}
          <div class="actions"><button type="button" class="small" data-act="saveEdit">${editing.merge ? 'Zusammenlegen' : 'Speichern'}</button><button type="button" class="ghost small" data-act="cancelEdit">Abbrechen</button></div>
