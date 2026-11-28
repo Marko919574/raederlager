@@ -1,13 +1,13 @@
 {
-  "name": "Lager TEST",
-  "short_name": "Lager TEST",
-  "description": "Radsätze per Barcode einlagern, suchen und umlagern",
+  "name": "Räderlager",
+  "short_name": "Räderlager",
+  "description": "Räder per Barcode einlagern, suchen und umlagern",
   "lang": "de",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#12181F",
-  "theme_color": "#C62828",
+  "theme_color": "#0B5C8E",
   "icons": [
     {
       "src": "icon-192.png",

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#FFD23F">
+<meta name="theme-color" content="#0B5C8E">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Radsatz-Lager</title>
+<title>Räderlager</title>
 <style>
 /* Layout: Kopfzeile mit Bestand, ein Arbeitsbereich je Tab, feste Tab-Leiste unten, Kamera als Vollbild-Ebene. Regalnummern sehen aus wie gelbe Regalschilder. */
 :root{
@@ -108,7 +108,7 @@ h1 .tag[hidden]{display:none}
 <body>
 <header>
   <div id="testbar" class="testbar" hidden>TESTVERSION · hier sind keine echten Daten</div>
-  <h1>Radsatz-Lager<span id="abtTag" class="tag" hidden></span></h1>
+  <h1>Räderlager<span id="abtTag" class="tag" hidden></span></h1>
   <p id="who"></p>
   <p id="stat">Lade …</p>
   <p id="sync"></p>
@@ -153,11 +153,11 @@ const idOf = c => { const e = encodeURIComponent(key(c)); return (e === '.' || e
 const natural = (a, b) => String(a).localeCompare(String(b), 'de', {numeric: true});
 const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 
-const IS_TEST = true; /*BUILD_TEST*/
+const IS_TEST = false; /*BUILD_TEST*/
 const LOGIN_DOMAIN = 'lager.intern';
 const ABTS = [['volvo', 'Volvo'], ['kia', 'Kia'], ['ford', 'Ford']];
 let items = new Map(), tab = 'search', activeRegal = '', recent = [], moved = [], moveId = '', listFilter = '', confirmId = '';
-const NS = IS_TEST ? 'rt_' : 'rl_', kk = k => NS + String(k).replace(/^rl_/, '');
+const NS = IS_TEST ? 'rt_' : 'rn_', kk = k => NS + String(k).replace(/^rl_/, '');
 const ls = {
   get(k, d) { try { const v = localStorage.getItem(kk(k)); return v === null ? d : v; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(kk(k), v); return true; } catch (e) { return false; } },
