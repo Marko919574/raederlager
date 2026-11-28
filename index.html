@@ -344,27 +344,26 @@ function uploadLocal() {
   msg(`${fresh.length} Radsätze in die Cloud übertragen${loc.length - fresh.length ? `, ${loc.length - fresh.length} waren dort schon vorhanden` : ''}.`, 'ok');
   update();
 }
-function drawCloudBox() {
-  const b = $('#cloudBox'); if (!b) return;
-  let h = '';
-  if (mode === 'cloud' && profile) {
-    const loc = readLocal();
-    h = `<div class="card"><div class="lab">Konto</div>
-      <p class="muted" style="margin:0">Angemeldet als <b>${esc(profile.name || '')}</b>${isAdmin ? ' (Admin)' : ''} · Abteilung ${esc(abtName(curAbt))}</p>
-      ${loc.length ? `<p style="margin:12px 0 0">Auf diesem Gerät liegen <b>${loc.length}</b> Radsätze, die noch nicht in der Cloud sind. Was es dort schon gibt, bleibt unverändert.</p>
-      <div class="actions"><button type="button" data-act="uploadLocal">In die Cloud übertragen</button></div>` : ''}
-      ${isAdmin ? `<details style="margin-top:12px"><summary>Mein Passwort ändern</summary><div class="inner">
-        <label for="pwOld">Altes Passwort</label>
-        <input type="password" id="pwOld" autocomplete="current-password" style="margin-bottom:12px">
-        <label for="pwNew">Neues Passwort (mind. 6 Zeichen)</label>
-        <input type="password" id="pwNew" autocomplete="new-password">
-        <div class="actions"><button type="button" class="small" data-act="changePw">Passwort ändern</button></div>
-      </div></details>` : ''}
-      <div class="actions"><button type="button" class="ghost small" data-act="logout">Abmelden</button></div></div>`;
-  }
-  if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; }
+function accountHtml() {
+  if (mode !== 'cloud' || !profile) return '';
+  const loc = readLocal();
+  return `<div class="card"><div class="lab">Konto</div>
+    <p class="muted" style="margin:0">Angemeldet als <b>${esc(profile.name || '')}</b>${isAdmin ? '' : ' · Abteilung ' + esc(abtName(curAbt))}</p>
+    ${loc.length ? `<p style="margin:12px 0 0">Auf diesem Gerät liegen <b>${loc.length}</b> Radsätze, die noch nicht in der Cloud sind. Was es dort schon gibt, bleibt unverändert.</p>
+    <div class="actions"><button type="button" data-act="uploadLocal">In die Cloud übertragen</button></div>` : ''}
+    ${isAdmin ? `<details style="margin-top:12px"><summary>Mein Passwort ändern</summary><div class="inner">
+      <label for="pwOld">Altes Passwort</label>
+      <input type="password" id="pwOld" autocomplete="current-password" style="margin-bottom:12px">
+      <label for="pwNew">Neues Passwort (mind. 6 Zeichen)</label>
+      <input type="password" id="pwNew" autocomplete="new-password">
+      <div class="actions"><button type="button" class="small" data-act="changePw">Passwort ändern</button></div>
+    </div></details>` : ''}
+    <div class="actions"><button type="button" class="ghost small" data-act="logout">Abmelden</button></div></div>`;
 }
-
+function fillBox(b, h) { if (b && b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; } }
+/* Mitarbeiter: Konto-Kasten im Reiter Lager. Admin: im Reiter Admin. */
+function drawCloudBox() { fillBox($('#cloudBox'), isAdmin ? '' : accountHtml()); }
+function drawAccountBox() { fillBox($('#accountBox'), isAdmin ? accountHtml() : ''); }
 /* Nur der Admin ändert sein eigenes Passwort. Mitarbeiter-Passwörter ändert der Admin im Reiter Admin. */
 async function changePw() {
   const o = $('#pwOld').value, n = $('#pwNew').value, u = fb && fb.auth.currentUser;
@@ -895,14 +894,14 @@ function renderAdmin() {
   startAdminSubs();
   document.querySelectorAll('#adminNav button').forEach(b => b.setAttribute('aria-current', String(b.dataset.v === adminView)));
   const b = $('#adminBody'); if (!b) return;
-  if (adminView === 'users') { b.innerHTML = usersHtml(); drawUsers(); }
+  if (adminView === 'users') { b.innerHTML = usersHtml(); drawUsers(); drawAccountBox(); }
   else if (adminView === 'trash') {
     b.innerHTML = `<p class="muted" style="margin:0 0 12px">Abteilung ${esc(abtName(curAbt))}. Entnommene Radsätze bleiben hier 7 Tage und können zurückgeholt werden.</p><ul class="plain" id="trashList" style="margin-top:0"></ul>`;
     drawTrash();
   } else {
     b.innerHTML = `<p class="muted" style="margin:0 0 12px">Abteilung ${esc(abtName(curAbt))}. Die letzten 300 Aktionen, ältere als 90 Tage werden gelöscht.</p>
       <label for="logF">Filter nach Person, Radsatz oder Regal</label>
-      <div class="field" style="margin-bottom:12px"><input type="text" id="logF" autocomplete="off" spellcheck="false" placeholder="z. B. Anna oder RAD17" value="${esc(logFilter)}"></div>
+      <div class="field" style="margin-bottom:12px"><input type="text" id="logF" autocomplete="off" spellcheck="false" value="${esc(logFilter)}"></div>
       <p id="logInfo" class="muted" style="margin:0 0 8px"></p><ul class="plain" id="logList" style="margin-top:0"></ul>`;
     drawLog();
   }
@@ -961,7 +960,7 @@ function usersHtml() {
     <section class="card">
       <div class="lab">Neuen Benutzer anlegen</div>
       <label for="nn">Name</label>
-      <input type="text" id="nn" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="z. B. Anna" style="margin-bottom:6px">
+      <input type="text" id="nn" autocomplete="off" autocapitalize="words" spellcheck="false" style="margin-bottom:6px">
       <p class="muted" id="nLogin" style="margin:0 0 12px">Anmeldename: –</p>
       <label for="np">Passwort (mind. 6 Zeichen)</label>
       <input type="text" id="np" autocomplete="off" autocapitalize="none" spellcheck="false" style="margin-bottom:12px">
@@ -972,7 +971,7 @@ function usersHtml() {
     </section>
     <div class="lab">Benutzer</div>
     <ul class="plain" id="userList"></ul>
-    <p class="muted">Sperren oder Löschen wirkt sofort, auch auf Geräten, an denen der Benutzer gerade angemeldet ist. Ein gelöschter Name bleibt in Firebase unter „Authentication“ als leeres Konto stehen. Willst du denselben Namen später mit einem anderen Passwort neu vergeben, lösche das Konto dort einmal.</p>`;
+    <div id="accountBox" style="margin-top:20px"></div>`;
 }
 function drawUsers() {
   const ul = $('#userList'); if (!ul) return;
@@ -1071,7 +1070,7 @@ function setTab(t) {
 }
 function update() {
   drawHeader();
-  if (tab === 'search') drawSearch(); else if (tab === 'list') { drawCloudBox(); drawList(); } else if (tab === 'admin') drawUsers();
+  if (tab === 'search') drawSearch(); else if (tab === 'list') { drawCloudBox(); drawList(); } else if (tab === 'admin') { drawUsers(); drawAccountBox(); }
 }
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
