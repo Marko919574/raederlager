@@ -88,7 +88,8 @@ details:not([open]) .pen-regal{display:none}
 .tabs button[hidden]{display:none}
 h1 .tag{font-size:18px; vertical-align:middle; margin-left:10px; padding:1px 8px}
 h1 .tag[hidden]{display:none}
-#who{margin:0; font-size:14px; color:var(--muted)} #who select{width:auto; min-height:40px; padding:4px 8px; margin:0 4px; font-size:15px}
+#who{margin:0; font-size:14px; color:var(--muted)} .whoRow{display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap}
+.iconbtn{min-height:40px; width:40px; padding:0; background:transparent; color:var(--accent); border:2px solid var(--accent)} .iconbtn.danger{color:var(--warn); border-color:var(--warn)} .iconbtn svg{width:20px; height:20px} #who select{width:auto; min-height:40px; padding:4px 8px; margin:0 4px; font-size:15px}
 /* Admin-Unterreiter */
 .seg{display:flex; gap:6px; margin-bottom:14px} .seg button{flex:1; min-width:0; min-height:44px; padding:0 6px; background:transparent; color:var(--accent)} .seg button[aria-current=true]{background:var(--accent); color:var(--accent-ink)}
 #nMsg{margin:12px 0 0; font-weight:600; min-height:22px; overflow-wrap:anywhere} #nMsg.ok{color:var(--ok)} #nMsg.warn{color:var(--warn)}
@@ -110,6 +111,7 @@ h1 .tag[hidden]{display:none}
   <div id="testbar" class="testbar" hidden>TESTVERSION · hier sind keine echten Daten</div>
   <h1>Räderlager<span id="abtTag" class="tag" hidden></span></h1>
   <p id="who"></p>
+  <div id="abtPanel"></div>
   <p id="stat">Lade …</p>
   <p id="sync"></p>
   <p id="backup"></p>
@@ -155,7 +157,7 @@ const CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 
 const IS_TEST = false; /*BUILD_TEST*/
 const LOGIN_DOMAIN = 'lager.intern';
-const ABTS = [['volvo', 'Volvo'], ['kia', 'Kia'], ['ford', 'Ford']];
+let ABTS = [];   /* Abteilungen: [id, Name], kommen aus der Datenbank */
 let items = new Map(), tab = 'search', activeRegal = '', recent = [], moved = [], moveId = '', listFilter = '', confirmId = '';
 const NS = IS_TEST ? 'rt_' : 'rn_', kk = k => NS + String(k).replace(/^rl_/, '');
 const ls = {
@@ -177,8 +179,8 @@ const FB_CONFIG = {
 };
 /*ENDCFG*/
 let mode = 'init', fb = null, unsub = null, syncState = '', gotFirst = false;
-let profile = null, isAdmin = false, curAbt = '', usersList = [], unsubProf = null, unsubUsers = null, loginNote = '', confirmUid = '';
-const abtName = a => { const x = ABTS.find(v => v[0] === a); return x ? x[1] : a; };
+let profile = null, isAdmin = false, curAbt = '', usersList = [], unsubProf = null, unsubUsers = null, loginNote = '', confirmUid = '', unsubDepts = null, abtUi = null;
+const abtName = a => { const x = ABTS.find(v => v[0] === a); return x ? x[1] : String(a || '').charAt(0).toUpperCase() + String(a || '').slice(1); };
 const validAbt = a => ABTS.some(v => v[0] === a);
 
 /* Name -> interne Anmelde-Adresse (Firebase braucht eine E-Mail). "Anna Müller" wird zu anna.mueller@lager.intern */
@@ -268,8 +270,11 @@ function drawWho() {
   const t = $('#abtTag'), w = $('#who'), tb = $('#tabAdmin'), nav = $('#tabs');
   if (!profile) { t.hidden = true; w.innerHTML = ''; tb.hidden = true; nav.classList.remove('five'); return; }
   t.hidden = false; t.textContent = abtName(curAbt);
+  const list = ABTS.some(a => a[0] === curAbt) ? ABTS : [[curAbt, abtName(curAbt)], ...ABTS];
   w.innerHTML = isAdmin
-    ? `Abteilung <select id="abtSel" aria-label="Abteilung wechseln">${ABTS.map(a => `<option value="${a[0]}"${a[0] === curAbt ? ' selected' : ''}>${a[1]}</option>`).join('')}</select> · ${esc(profile.name || 'Admin')}`
+    ? `<span class="whoRow">Abteilung <select id="abtSel" aria-label="Abteilung wechseln">${list.map(a => `<option value="${esc(a[0])}"${a[0] === curAbt ? ' selected' : ''}>${esc(a[1])}</option>`).join('')}</select>
+        <button type="button" class="iconbtn" data-act="abtAdd" aria-label="Abteilung hinzufügen">${ICON_PLUS}</button>
+        <button type="button" class="iconbtn danger" data-act="abtDel" aria-label="Abteilung löschen">${ICON_TRASH}</button></span>`
     : `Angemeldet als ${esc(profile.name || '')}`;
   tb.hidden = !isAdmin; nav.classList.toggle('five', isAdmin);
 }
@@ -282,9 +287,9 @@ function switchAbt(a) {
 /* Profil (Rolle, Abteilung, gesperrt?) wurde geladen oder geändert */
 function applyProfile(p) {
   const was = profile; profile = p; isAdmin = p.role === 'admin';
-  if (!validAbt(p.abt)) { deny('Deinem Konto ist keine Abteilung zugeordnet. Bitte melde dich beim Admin.'); return; }
+  if (!/^[a-z0-9-]+$/.test(String(p.abt || ''))) { deny('Deinem Konto ist keine Abteilung zugeordnet. Bitte melde dich beim Admin.'); return; }
   let a = p.abt;
-  if (isAdmin) { const s = ls.get('rl_abt', ''); if (validAbt(s)) a = s; }
+  if (isAdmin) { const s = ls.get('rl_abt', ''); if (/^[a-z0-9-]+$/.test(s)) a = s; }
   const changed = !was || was.role !== p.role || a !== curAbt;
   curAbt = a;
   if (ls.get('rl_regal_abt', '') !== curAbt) { activeRegal = ''; ls.del('rl_regal'); }
@@ -295,6 +300,11 @@ function applyProfile(p) {
       usersList = s.docs.map(d => ({uid: d.id, ...d.data()}));
       if (tab === 'admin') drawUsers();
     }, () => {});
+    if (unsubDepts) { unsubDepts(); unsubDepts = null; }
+    seeded = false;
+    unsubDepts = isAdmin
+      ? fb.onSnapshot(fb.collection(fb.db, 'abteilungen'), {includeMetadataChanges: true}, onDepts, () => {})
+      : fb.onSnapshot(fb.doc(fb.db, 'abteilungen', curAbt), sn => { ABTS = [[curAbt, (sn.exists() && sn.data().name) || abtName(curAbt)]]; drawWho(); }, () => {});
     startCloud();
     if (tab === 'admin' && !isAdmin) tab = 'search';
     drawWho(); setTab(tab);
@@ -320,7 +330,7 @@ async function initCloud() {
       if (unsub) { unsub(); unsub = null; }
       if (unsubProf) { unsubProf(); unsubProf = null; }
       if (unsubUsers) { unsubUsers(); unsubUsers = null; }
-      stopAdminSubs(); profile = null; isAdmin = false; usersList = []; items = new Map(); syncState = ''; mode = 'init'; drawWho();
+      if (unsubDepts) { unsubDepts(); unsubDepts = null; } ABTS = []; abtUi = null; stopAdminSubs(); profile = null; isAdmin = false; usersList = []; items = new Map(); syncState = ''; mode = 'init'; drawWho();
       if (!u) { update(); const n = loginNote; loginNote = ''; showLogin(n); return; }
       update();
       unsubProf = fb.onSnapshot(fb.doc(fb.db, 'users', u.uid), {includeMetadataChanges: true}, snap => {
@@ -844,6 +854,96 @@ function importText(t) {
   msg(`${n} Radsätze importiert${bad ? `, ${bad} Zeilen übersprungen` : ''}.`, bad ? 'warn' : 'ok');
 }
 
+/* ---------- Abteilungen verwalten (Admin) ---------- */
+const ICON_PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/></svg>';
+let seeded = false;
+const cap = s => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
+function slugOf(n) {
+  return String(n || '').trim().toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+/* Liste der Abteilungen aus der Datenbank (Admin). Beim allerersten Mal werden Volvo, Kia und Ford angelegt. */
+function onDepts(snap) {
+  if (!snap.metadata.fromCache && snap.empty && !seeded) {
+    seeded = true; const t = Date.now();
+    [['volvo', 'Volvo'], ['kia', 'Kia'], ['ford', 'Ford']].forEach(([id, n], i) => fb.setDoc(fb.doc(fb.db, 'abteilungen', id), {name: n, created: t + i}).catch(cloudErr));
+    return;
+  }
+  ABTS = snap.docs.map(d => ({id: d.id, ...d.data()})).sort((a, b) => (a.created || 0) - (b.created || 0) || natural(a.name || a.id, b.name || b.id)).map(x => [x.id, x.name || cap(x.id)]);
+  if (ABTS.length && !validAbt(curAbt)) switchAbt(ABTS[0][0]);
+  drawWho(); refreshAbtLists();
+}
+function refreshAbtLists() {
+  const na = $('#na');
+  if (na) { const v = na.value; na.innerHTML = ABTS.map(a => `<option value="${a[0]}">${esc(a[1])}</option>`).join(''); na.value = validAbt(v) ? v : curAbt; }
+  if (tab === 'admin') drawUsers();
+}
+function drawAbtPanel() {
+  const el = $('#abtPanel'); if (!el) return;
+  if (!abtUi || !isAdmin) { el.innerHTML = ''; return; }
+  const warn = abtUi.msg ? `<p class="muted" style="color:var(--warn); margin:6px 0 0">${esc(abtUi.msg)}</p>` : '';
+  if (abtUi.mode === 'add') {
+    el.innerHTML = `<div class="card" style="margin-top:8px"><label for="abtIn">Neue Abteilung</label>
+      <input type="text" id="abtIn" autocomplete="off" autocapitalize="words" spellcheck="false" value="${esc(abtUi.value)}">${warn}
+      <div class="actions"><button type="button" class="small" data-act="abtSave">Anlegen</button><button type="button" class="ghost small" data-act="abtCancel">Abbrechen</button></div></div>`;
+    return;
+  }
+  const id = abtUi.id, name = abtName(id), people = usersList.filter(u => u.abt === id && u.role !== 'admin');
+  if (ABTS.length <= 1) {
+    el.innerHTML = `<div class="card" style="margin-top:8px"><p style="margin:0">Die letzte Abteilung kann nicht gelöscht werden.</p><div class="actions"><button type="button" class="ghost small" data-act="abtCancel">OK</button></div></div>`;
+  } else if (people.length) {
+    el.innerHTML = `<div class="card" style="margin-top:8px"><p style="margin:0">In <b>${esc(name)}</b> arbeiten noch ${people.length} Benutzer: ${people.map(u => esc(u.name || loginShort(u.login))).join(', ')}.</p>
+      <p class="muted" style="margin:8px 0 0">Verschiebe sie zuerst in eine andere Abteilung oder lösche sie im Reiter „Admin“. Danach kannst du die Abteilung löschen.</p>
+      <div class="actions"><button type="button" class="ghost small" data-act="abtCancel">OK</button></div></div>`;
+  } else {
+    el.innerHTML = `<div class="card" style="margin-top:8px"><p style="margin:0">Abteilung <b>${esc(name)}</b> löschen?</p>
+      <p class="muted" style="margin:8px 0">Alle Radsätze (${id === curAbt ? items.size : 'der Abteilung'}), der Papierkorb und der Verlauf dieser Abteilung werden endgültig gelöscht. Mach vorher eine CSV-Sicherung. Tippe zur Bestätigung den Namen der Abteilung:</p>
+      <input type="text" id="abtIn" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(abtUi.value)}">${warn}
+      <div class="actions"><button type="button" class="danger small" data-act="abtDelGo">Endgültig löschen</button><button type="button" class="ghost small" data-act="abtCancel">Abbrechen</button></div></div>`;
+  }
+  const i = $('#abtIn'); if (i) { i.focus(); }
+}
+function abtFail(t) { abtUi.msg = t; drawAbtPanel(); }
+async function abtSave() {
+  if (!abtUi || abtUi.mode !== 'add') return;
+  const i = $('#abtIn'), name = (i ? i.value : abtUi.value).trim().replace(/\s+/g, ' ');
+  abtUi.value = name;
+  const id = slugOf(name);
+  if (!name || !id) { abtFail('Bitte einen Namen eingeben.'); return; }
+  if (name.length > 30) { abtFail('Der Name ist zu lang (höchstens 30 Zeichen).'); return; }
+  if (ABTS.some(v => v[0] === id || v[1].toLowerCase() === name.toLowerCase())) { abtFail(`Die Abteilung „${name}“ gibt es schon.`); return; }
+  try {
+    await fb.setDoc(fb.doc(fb.db, 'abteilungen', id), {name, created: Date.now()});
+    if (!validAbt(id)) ABTS = [...ABTS, [id, name]];
+    abtUi = null; drawAbtPanel(); switchAbt(id); refreshAbtLists();
+    msg(`Abteilung ${name} ist angelegt.`, 'ok');
+  } catch (e) { abtFail('Das Anlegen hat nicht geklappt.'); }
+}
+async function wipeAbt(id) {
+  for (const col of ['radsaetze', 'papierkorb', 'verlauf']) {
+    for (;;) {
+      const snap = await fb.getDocs(fb.query(fb.collection(fb.db, 'abteilungen', id, col), fb.limit(400)));
+      if (!snap.docs.length) break;
+      const bt = fb.writeBatch(fb.db); snap.docs.forEach(d => bt.delete(d.ref)); await bt.commit();
+    }
+  }
+  await fb.deleteDoc(fb.doc(fb.db, 'abteilungen', id));
+}
+async function abtDelGo() {
+  if (!abtUi || abtUi.mode !== 'del') return;
+  const i = $('#abtIn'); abtUi.value = i ? i.value : abtUi.value;
+  const id = abtUi.id, name = abtName(id), rest = ABTS.filter(v => v[0] !== id);
+  if (!rest.length) return;
+  if (abtUi.value.trim().toLowerCase() !== name.toLowerCase()) { abtFail('Der Name stimmt nicht.'); return; }
+  if (usersList.some(u => u.abt === id && u.role !== 'admin')) { abtFail('Es sind noch Benutzer in dieser Abteilung.'); return; }
+  abtUi = null; drawAbtPanel();
+  if (curAbt === id) switchAbt(rest[0][0]);
+  msg(`Lösche Abteilung ${name} …`);
+  try { await wipeAbt(id); purged.delete(id); msg(`Abteilung ${name} ist gelöscht.`, 'ok'); }
+  catch (e) { msg('Das Löschen hat nicht ganz geklappt. Prüfe die Verbindung und versuche es noch einmal.', 'warn'); }
+}
+
 /* ---------- Verlauf und Papierkorb (nur Admin liest) ---------- */
 let adminView = 'users', trashList = [], logList = [], unsubTrash = null, unsubLog = null, logFilter = '', confirmTrash = '';
 const purged = new Set();
@@ -1088,6 +1188,11 @@ document.addEventListener('click', e => {
   else if (act === 'uploadLocal') uploadLocal();
   else if (act === 'logout') { if (fb) fb.signOut(fb.auth); }
   else if (act === 'changePw') changePw();
+  else if (act === 'abtAdd') { abtUi = {mode: 'add', value: '', msg: ''}; drawAbtPanel(); }
+  else if (act === 'abtDel') { abtUi = {mode: 'del', id: curAbt, value: '', msg: ''}; drawAbtPanel(); }
+  else if (act === 'abtSave') abtSave();
+  else if (act === 'abtDelGo') abtDelGo();
+  else if (act === 'abtCancel') { abtUi = null; drawAbtPanel(); }
   else if (act === 'adminView') { adminView = el.dataset.v; confirmTrash = ''; renderAdmin(); }
   else if (act === 'restoreTrash') restoreTrash(el.dataset.id);
   else if (act === 'killTrash') killTrash(el.dataset.id);
@@ -1142,6 +1247,7 @@ document.addEventListener('toggle', e => {
 document.addEventListener('input', e => {
   if (editing && e.target.id === 'ed') { editing.value = e.target.value; editing.merge = false; }
   if (pwEdit && e.target.id === 'pwEd') pwEdit.value = e.target.value;
+  if (abtUi && e.target.id === 'abtIn') abtUi.value = e.target.value;
   if (e.target.id === 'logF') { logFilter = e.target.value; drawLog(); }
   if (e.target.id === 'nn') { const l = loginOf(e.target.value); $('#nLogin').textContent = 'Anmeldename: ' + (l && !e.target.value.includes('@') ? loginShort(l) : '–'); }
 });
@@ -1151,6 +1257,7 @@ document.addEventListener('change', e => {
   else if (t.dataset && t.dataset.chg === 'userAbt') setUserAbt(t.dataset.uid, t.value);
 });
 document.addEventListener('keydown', e => {
+  if (abtUi && e.target.id === 'abtIn') { if (e.key === 'Enter') { e.preventDefault(); if (abtUi.mode === 'add') abtSave(); else abtDelGo(); } else if (e.key === 'Escape') { abtUi = null; drawAbtPanel(); } return; }
   if (pwEdit && e.target.id === 'pwEd') { if (e.key === 'Enter') { e.preventDefault(); adminSetPw(); } else if (e.key === 'Escape') { pwEdit = null; drawUsers(); } return; }
   if (!editing || e.target.id !== 'ed') return;
   if (e.key === 'Enter') { e.preventDefault(); saveEdit(); } else if (e.key === 'Escape') cancelEdit();
