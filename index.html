@@ -103,6 +103,8 @@ h1 .tag[hidden]{display:none}
 #scan video{position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
 #scan .frame{position:absolute; left:50%; top:42%; width:min(80vw,520px); height:min(34vw,200px); min-height:120px; transform:translate(-50%,-50%);
   border:3px solid var(--tag); border-radius:10px; box-shadow:0 0 0 100vmax rgba(0,0,0,.45)}
+#res .hitrow{display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; margin:4px 0 12px} #res .hitrow .tag.big{margin:0}
+#res .bigcode{font-size:clamp(20px,6.4vw,30px); font-weight:700; letter-spacing:.04em; line-height:1.15; overflow-wrap:anywhere; user-select:all}
 #scan .frame.hit{border-color:#3ddc84}
 #scan .bar{position:relative; margin-top:auto; padding:16px max(16px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
   background:rgba(0,0,0,.72); color:#fff; display:flex; flex-direction:column; gap:12px}
@@ -594,9 +596,9 @@ function drawSearch() {
     const sure = confirmId === idOf(v);
     res.innerHTML = `<div class="card">
       <div class="lab">Liegt in Regal</div>
-      <span class="tag big">${esc(hit.regal)}</span>
-      <div class="code">${esc(hit.radsatz)}</div>
-      <div class="muted">eingelagert am ${fmtDT(hit.ts)} (${fmtAge(hit.ts)})</div>
+      <div class="hitrow"><span class="tag big">${esc(hit.regal)}</span>
+      <div class="code bigcode">${esc(hit.radsatz)}</div></div>
+      <div class="muted" style="font-size:16px">eingelagert am ${fmtDT(hit.ts)} (${fmtAge(hit.ts)})</div>
       <div class="actions">
         <button type="button" class="ghost" data-act="openRegal" data-regal="${esc(hit.regal)}">Alles in diesem Regal</button>
         <button type="button" class="ghost" data-act="moveFromSearch" data-id="${esc(idOf(v))}">Umlagern</button>
